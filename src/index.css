@@ -58,9 +58,17 @@ textarea {
 
 select {
   background: var(--surface);
+  color: var(--text);
   border: 1px solid var(--border);
   border-radius: 6px;
   padding: 0.4rem 0.6rem;
+}
+
+/* Explicit colors for the native option list, since browsers otherwise ignore the
+   inherited text color there and fall back to a low-contrast OS default. */
+select option {
+  background: var(--surface);
+  color: var(--text);
 }
 
 button {
@@ -75,6 +83,11 @@ button.active {
   background: var(--accent);
   color: var(--accent-contrast);
   border-color: var(--accent);
+}
+
+button:disabled {
+  cursor: not-allowed;
+  opacity: 0.5;
 }
 
 /* App shell: header on top, scrollable content, bottom navigation bar (thumb-friendly on mobile). */
@@ -180,10 +193,11 @@ button.active {
   gap: 0.5rem;
 }
 
-.grouping-toggle {
-  border-left: 2px solid var(--border);
-  padding-left: 0.75rem;
-  margin-left: 0.25rem;
+.list-toolbar-right {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  margin-left: auto;
 }
 
 .list-search-input {
@@ -192,11 +206,9 @@ button.active {
   border-radius: 6px;
   background: var(--bg);
   min-width: 160px;
-  margin-left: auto;
 }
 
 .list-search-toggle {
-  margin-left: auto;
   padding: 0.4rem 0.6rem;
   border: 1px solid var(--border);
   border-radius: 6px;
@@ -324,7 +336,7 @@ button.active {
   padding: 0.6rem 0.75rem;
   border: 1px solid var(--border);
   border-radius: 8px;
-  background: color-mix(in srgb, var(--cat-color, var(--surface)) 5%, var(--surface));
+  background: color-mix(in srgb, var(--cat-color, var(--surface)) 6%, color-mix(in srgb, white 20%, var(--surface)));
 }
 
 .media-group-member-header {
@@ -583,10 +595,68 @@ button.active {
 }
 
 /* Filters page */
+.statistic-header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  margin-bottom: 1rem;
+}
+
 .statistic-tabs {
   display: flex;
   gap: 0.5rem;
   margin-bottom: 1rem;
+}
+
+.statistic-header .statistic-tabs {
+  margin-bottom: 0;
+}
+
+.chart-type-toggle {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.chart-type-toggle-label {
+  font-size: 0.85rem;
+  font-weight: 600;
+  color: var(--text-muted);
+}
+
+.switch {
+  position: relative;
+  flex-shrink: 0;
+  width: 44px;
+  height: 24px;
+  padding: 0;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  background: var(--surface);
+  cursor: pointer;
+  transition: background-color 0.2s ease, border-color 0.2s ease;
+}
+
+.switch[aria-checked='true'] {
+  background: var(--accent);
+  border-color: var(--accent);
+}
+
+.switch-thumb {
+  position: absolute;
+  top: 2px;
+  left: 2px;
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  background: var(--bg);
+  transition: transform 0.2s ease;
+}
+
+.switch[aria-checked='true'] .switch-thumb {
+  transform: translateX(20px);
 }
 
 .filters-controls {
@@ -646,5 +716,13 @@ button.active {
 
   .month-day-number {
     font-size: 0.85rem;
+  }
+
+  /* Pie charts default to filling the container width at a 1:1 aspect ratio, which makes them huge
+     on wide desktop screens; cap their size so the whole chart stays visible. */
+  .filters-pie-wrapper {
+    max-width: 420px;
+    height: 420px;
+    margin: 0 auto;
   }
 }

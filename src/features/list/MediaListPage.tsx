@@ -12,6 +12,7 @@ export function MediaListPage() {
   const [groupingMode, setGroupingMode] = useState(false);
   const [selectedNames, setSelectedNames] = useState<Set<string>>(new Set());
   const [groupLabel, setGroupLabel] = useState('');
+  const [targetGroupId, setTargetGroupId] = useState('');
   const [searchTerm, setSearchTerm] = useState('');
   const [searchOpen, setSearchOpen] = useState(false);
   const searchInputRef = useRef<HTMLInputElement>(null);
@@ -21,12 +22,18 @@ export function MediaListPage() {
     if (searchOpen) searchInputRef.current?.focus();
   }, [searchOpen]);
 
-
   // Existing groups for the active category, offered as "add to group" targets while grouping.
   const existingGroups = useMemo(
     () => groups.filter((group) => group.category === activeCategory),
     [groups, activeCategory],
   );
+
+  // Keeps the dropdown selection valid whenever the list of existing groups changes.
+  useEffect(() => {
+    if (!existingGroups.some((group) => group.id === targetGroupId)) {
+      setTargetGroupId(existingGroups[0]?.id ?? '');
+    }
+  }, [existingGroups]);
 
   // Exits grouping mode when the category filter is cleared, since grouping requires a category.
   useEffect(() => {
@@ -46,6 +53,7 @@ export function MediaListPage() {
     setGroupingMode((value) => !value);
     setSelectedNames(new Set());
     setGroupLabel('');
+    setTargetGroupId('');
   }
 
   // Adds or removes a medium name from the current selection set.
@@ -66,10 +74,10 @@ export function MediaListPage() {
     setGroupLabel('');
   }
 
-  // Adds all selected media to an already existing group.
-  function handleAddToGroup(groupId: string) {
-    if (selectedNames.size === 0) return;
-    addToGroup(groupId, [...selectedNames]);
+  // Adds all selected media to the group chosen in the dropdown.
+  function handleAddToGroup() {
+    if (selectedNames.size === 0 || !targetGroupId) return;
+    addToGroup(targetGroupId, [...selectedNames]);
     setSelectedNames(new Set());
   }
 
@@ -102,38 +110,39 @@ export function MediaListPage() {
             ))}
           </div>
 
-          {activeCategory !== 'all' && (
+          <div className="list-toolbar-right">
             <button
               type="button"
               className={`grouping-toggle${groupingMode ? ' active' : ''}`}
               onClick={toggleGroupingMode}
+              disabled={activeCategory === 'all'}
             >
               Gruppieren
             </button>
-          )}
 
-          {searchOpen ? (
-            <input
-              type="search"
-              ref={searchInputRef}
-              className="list-search-input"
-              placeholder="Suchen…"
-              value={searchTerm}
-              onChange={(event) => setSearchTerm(event.target.value)}
-              onBlur={() => {
-                if (!searchTerm.trim()) setSearchOpen(false);
-              }}
-            />
-          ) : (
-            <button
-              type="button"
-              className="list-search-toggle"
-              aria-label="Suchen"
-              onClick={() => setSearchOpen(true)}
-            >
-              🔍
-            </button>
-          )}
+            {searchOpen ? (
+              <input
+                type="search"
+                ref={searchInputRef}
+                className="list-search-input"
+                placeholder="Suchen…"
+                value={searchTerm}
+                onChange={(event) => setSearchTerm(event.target.value)}
+                onBlur={() => {
+                  if (!searchTerm.trim()) setSearchOpen(false);
+                }}
+              />
+            ) : (
+              <button
+                type="button"
+                className="list-search-toggle"
+                aria-label="Suchen"
+                onClick={() => setSearchOpen(true)}
+              >
+                🔍
+              </button>
+            )}
+          </div>
         </div>
 
         {groupingMode && (
@@ -151,16 +160,16 @@ export function MediaListPage() {
             {existingGroups.length > 0 && (
               <div className="grouping-bar-existing">
                 <span>Zu Gruppe hinzufügen:</span>
-                {existingGroups.map((group) => (
-                  <button
-                    key={group.id}
-                    type="button"
-                    onClick={() => handleAddToGroup(group.id)}
-                    disabled={selectedNames.size === 0}
-                  >
-                    {group.label}
-                  </button>
-                ))}
+                <select value={targetGroupId} onChange={(event) => setTargetGroupId(event.target.value)}>
+                  {existingGroups.map((group) => (
+                    <option key={group.id} value={group.id}>
+                      {group.label}
+                    </option>
+                  ))}
+                </select>
+                <button type="button" onClick={handleAddToGroup} disabled={selectedNames.size === 0 || !targetGroupId}>
+                  Hinzufügen
+                </button>
               </div>
             )}
           </div>

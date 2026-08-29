@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useMemo, useState } from 'react';
 import { Bar, Pie } from 'react-chartjs-2';
 import {
   ArcElement,
@@ -29,7 +29,7 @@ import {
 import { useData } from '../../data/DataContext';
 import { useCategoryFilter } from '../../state/CategoryFilterContext';
 import { useTheme } from '../../theme/ThemeContext';
-import { ALL_CATEGORIES, CATEGORY_LABELS, formatMinutes } from '../../utils/format';
+import { ALL_CATEGORIES, CATEGORY_LABELS, formatMinutes, formatPercentage } from '../../utils/format';
 import { CATEGORY_CHART_COLORS } from '../../utils/categoryColors';
 import { asyncStateView } from '../../components/AsyncState';
 import type { Category, Medium } from '../../sheets/types';
@@ -55,8 +55,8 @@ const MONTH_LABELS = ['Jan', 'Feb', 'Mär', 'Apr', 'Mai', 'Jun', 'Jul', 'Aug', '
 
 type Statistic = 'overview' | 'yearly';
 type Granularity = 'month' | 'week' | 'day';
-type EntryLimit = 5 | 10 | 15 | 'all';
-const ENTRY_LIMIT_OPTIONS: EntryLimit[] = [5, 10, 15, 'all'];
+type EntryLimit = 5 | 10 | 15 | 'all' | 'custom';
+const ENTRY_LIMIT_OPTIONS: EntryLimit[] = [5, 10, 15, 'all', 'custom'];
 type ChartType = 'bar' | 'pie';
 
 /** Generates N evenly distinguishable colors (golden-angle hue rotation) for pie slices that don't already have a fixed category color. */
@@ -71,7 +71,7 @@ function toPercentages(values: number[], total: number): number[] {
 
 // Tooltip formatter shared by all pie charts, showing each slice's percentage share.
 const PIE_TOOLTIP = {
-  callbacks: { label: (context: { label?: string; parsed?: number }) => `${context.label}: ${(context.parsed ?? 0).toFixed(1)}%` },
+  callbacks: { label: (context: { label?: string; parsed?: number }) => `${context.label}: ${formatPercentage(context.parsed ?? 0)}%` },
 };
 
 /** One overview bar chart's worth of data; `title` is set when a category was split into sub-charts (e.g. book units). */
@@ -157,17 +157,20 @@ export function FiltersPage() {
   const [statistic, setStatistic] = useState<Statistic>('overview');
   const [chartType, setChartType] = useState<ChartType>('bar');
 
-  // Chart.js draws to a canvas, so it can't pick up CSS variables; keep its label/grid colors in sync with the theme.
-  useEffect(() => {
-    ChartJS.defaults.color = theme === 'dark' ? '#eceef2' : '#1b1b1f';
-    ChartJS.defaults.borderColor = theme === 'dark' ? 'rgba(255, 255, 255, 0.15)' : 'rgba(0, 0, 0, 0.1)';
-  }, [theme]);
+  // Chart.js draws to a canvas, so it can't pick up CSS variables. Mutating ChartJS.defaults only
+  // affects charts at creation time, not already-rendered ones, so pass these colors explicitly
+  // into every chart's options below to keep labels readable when the theme is toggled.
+  const tickColor = theme === 'dark' ? '#eceef2' : '#1b1b1f';
+  const gridColor = theme === 'dark' ? 'rgba(255, 255, 255, 0.15)' : 'rgba(0, 0, 0, 0.1)';
   const [preset, setPreset] = useState<Preset>('thisMonth');
   const [customFrom, setCustomFrom] = useState(() => format(subDays(new Date(), 6), 'yyyy-MM-dd'));
   const [customTo, setCustomTo] = useState(() => format(new Date(), 'yyyy-MM-dd'));
   const [selectedYear, setSelectedYear] = useState<number | null>(null);
   const [granularity, setGranularity] = useState<Granularity>('month');
   const [entryLimit, setEntryLimit] = useState<EntryLimit>(15);
+  const [customEntryLimit, setCustomEntryLimit] = useState(20);
+  // Resolves the entry-limit selection into the actual slice size, falling back to "no limit" for invalid custom input.
+  const effectiveEntryLimit = entryLimit === 'custom' ? (customEntryLimit > 0 ? customEntryLimit : undefined) : entryLimit;
 
   // Resolves the active preset (or the custom date inputs) into a concrete from/to date range.
   const range = useMemo(() => {
@@ -205,19 +208,24 @@ export function FiltersPage() {
 
   // Builds one bar-chart's worth of labels/values/totals for the given media, optionally under a sub-heading.
   function buildOverviewSection(mediaGroup: Medium[], cat: Category, title?: string): ChartSection {
+    // Computed once per call instead of once per entry below, since the range bounds don't change during the loop.
+    const rangeStart = startOfDay(range.from);
+    const rangeEnd = endOfDay(range.to);
     const totalsByMedium = mediaGroup
       .map((medium) => {
         const total = medium.entries
           .filter(
             (entry) =>
-              entry.date && isWithinInterval(parseISO(entry.date), { start: startOfDay(range.from), end: endOfDay(range.to) }),
+              (entry.date && isWithinInterval(parseISO(entry.date), { start: rangeStart, end: rangeEnd })) ||
+              // Legacy entries have no date, but with "Gesamter Zeitraum" that's irrelevant, so count them too.
+              (preset === 'allTime' && entry.legacy !== undefined),
           )
           .reduce((sum, entry) => sum + entry.amount, 0);
         return { name: medium.name, total };
       })
       .filter((item) => item.total > 0)
       .sort((a, b) => b.total - a.total)
-      .slice(0, entryLimit === 'all' ? undefined : entryLimit);
+      .slice(0, effectiveEntryLimit === 'all' ? undefined : effectiveEntryLimit);
 
     return {
       key: title ?? cat,
@@ -238,9 +246,12 @@ export function FiltersPage() {
       // overview chart instead shows how many distinct days each category was consumed on.
       const daysPerCategory = new Map<Category, Set<string>>();
       for (const cat of ALL_CATEGORIES) daysPerCategory.set(cat, new Set());
+      // Computed once for the whole loop instead of once per entry, since the range bounds don't change.
+      const rangeStart = startOfDay(range.from);
+      const rangeEnd = endOfDay(range.to);
       for (const medium of filteredMedia) {
         for (const entry of medium.entries) {
-          if (!entry.date || !isWithinInterval(parseISO(entry.date), { start: startOfDay(range.from), end: endOfDay(range.to) })) {
+          if (!entry.date || !isWithinInterval(parseISO(entry.date), { start: rangeStart, end: rangeEnd })) {
             continue;
           }
           daysPerCategory.get(medium.category)?.add(entry.date);
@@ -268,7 +279,7 @@ export function FiltersPage() {
 
     return [buildOverviewSection(filteredMedia, category)];
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [media, category, range, entryLimit]);
+  }, [media, category, range, effectiveEntryLimit]);
 
   const yearlyLabels = useMemo(() => bucketLabels(effectiveYear, granularity), [effectiveYear, granularity]);
 
@@ -349,22 +360,31 @@ export function FiltersPage() {
 
   return (
     <div className="filters-page">
-      <div className="statistic-tabs" role="tablist">
-        <button type="button" className={statistic === 'overview' ? 'active' : ''} onClick={() => setStatistic('overview')}>
-          Übersicht
-        </button>
-        <button type="button" className={statistic === 'yearly' ? 'active' : ''} onClick={() => setStatistic('yearly')}>
-          Jahresübersicht
-        </button>
-      </div>
+      <div className="statistic-header">
+        <div className="statistic-tabs" role="tablist">
+          <button type="button" className={statistic === 'overview' ? 'active' : ''} onClick={() => setStatistic('overview')}>
+            Übersicht
+          </button>
+          <button type="button" className={statistic === 'yearly' ? 'active' : ''} onClick={() => setStatistic('yearly')}>
+            Jahresübersicht
+          </button>
+        </div>
 
-      <div className="statistic-tabs" role="tablist">
-        <button type="button" className={chartType === 'bar' ? 'active' : ''} onClick={() => setChartType('bar')}>
-          Balkendiagramm
-        </button>
-        <button type="button" className={chartType === 'pie' ? 'active' : ''} onClick={() => setChartType('pie')}>
-          Kreisdiagramm
-        </button>
+        <div className="chart-type-toggle">
+          <span className="chart-type-toggle-label">
+            {chartType === 'bar' ? 'Balkendiagramm' : 'Kreisdiagramm'}
+          </span>
+          <button
+            type="button"
+            role="switch"
+            aria-checked={chartType === 'pie'}
+            aria-label="Diagrammtyp wechseln"
+            className="switch"
+            onClick={() => setChartType(chartType === 'bar' ? 'pie' : 'bar')}
+          >
+            <span className="switch-thumb" />
+          </button>
+        </div>
       </div>
 
       {statistic === 'overview' && (
@@ -423,14 +443,31 @@ export function FiltersPage() {
                 Anzahl Einträge
                 <select
                   value={entryLimit}
-                  onChange={(event) => setEntryLimit((event.target.value === 'all' ? 'all' : Number(event.target.value)) as EntryLimit)}
+                  onChange={(event) =>
+                    setEntryLimit(
+                      (event.target.value === 'all' || event.target.value === 'custom'
+                        ? event.target.value
+                        : Number(event.target.value)) as EntryLimit,
+                    )
+                  }
                 >
                   {ENTRY_LIMIT_OPTIONS.map((limit) => (
                     <option key={limit} value={limit}>
-                      {limit === 'all' ? 'Alle' : limit}
+                      {limit === 'all' ? 'Alle' : limit === 'custom' ? 'Eigener Wert' : limit}
                     </option>
                   ))}
                 </select>
+              </label>
+            )}
+            {category !== 'all' && entryLimit === 'custom' && (
+              <label>
+                Wert
+                <input
+                  type="number"
+                  min={1}
+                  value={customEntryLimit}
+                  onChange={(event) => setCustomEntryLimit(Number(event.target.value))}
+                />
               </label>
             )}
           </div>
@@ -461,33 +498,47 @@ export function FiltersPage() {
                     }}
                     options={{
                       responsive: true,
+                      color: tickColor,
                       plugins: {
                         legend: { display: false },
                         tooltip:
                           category === 'game' ? { callbacks: { label: (context) => formatMinutes(context.parsed.y ?? 0) } } : undefined,
                       },
-                      scales: category === 'game' ? { y: { ticks: { callback: (value) => formatMinutes(Number(value)) } } } : undefined,
+                      scales: {
+                        x: { ticks: { color: tickColor }, grid: { color: gridColor } },
+                        y: {
+                          ticks: {
+                            color: tickColor,
+                            ...(category === 'game' ? { callback: (value) => formatMinutes(Number(value)) } : {}),
+                          },
+                          grid: { color: gridColor },
+                        },
+                      },
                     }}
                   />
                 ) : (
-                  <Pie
-                    data={{
-                      labels: section.labels,
-                      datasets: [
-                        {
-                          data: toPercentages(section.values, sectionTotal),
-                          backgroundColor:
-                            category === 'all'
-                              ? ALL_CATEGORIES.map((cat) => CATEGORY_CHART_COLORS[cat])
-                              : generateSlicePalette(section.values.length),
-                        },
-                      ],
-                    }}
-                    options={{
-                      responsive: true,
-                      plugins: { legend: { display: true }, tooltip: PIE_TOOLTIP },
-                    }}
-                  />
+                  <div className="filters-pie-wrapper">
+                    <Pie
+                      data={{
+                        labels: section.labels,
+                        datasets: [
+                          {
+                            data: toPercentages(section.values, sectionTotal),
+                            backgroundColor:
+                              category === 'all'
+                                ? ALL_CATEGORIES.map((cat) => CATEGORY_CHART_COLORS[cat])
+                                : generateSlicePalette(section.values.length),
+                          },
+                        ],
+                      }}
+                      options={{
+                        responsive: true,
+                        maintainAspectRatio: false,
+                        color: tickColor,
+                        plugins: { legend: { display: true, labels: { color: tickColor } }, tooltip: PIE_TOOLTIP },
+                      }}
+                    />
+                  </div>
                 )}
               </div>
             );
@@ -564,33 +615,46 @@ export function FiltersPage() {
                     }}
                     options={{
                       responsive: true,
+                      color: tickColor,
                       plugins: {
-                        legend: { display: yearlyCategory === 'all' },
+                        legend: { display: yearlyCategory === 'all', labels: { color: tickColor } },
                         tooltip:
                           yearlyCategory === 'game'
                             ? { callbacks: { label: (context) => formatMinutes(context.parsed.y ?? 0) } }
                             : undefined,
                       },
-                      scales:
-                        yearlyCategory === 'game' ? { y: { ticks: { callback: (value) => formatMinutes(Number(value)) } } } : undefined,
+                      scales: {
+                        x: { ticks: { color: tickColor }, grid: { color: gridColor } },
+                        y: {
+                          ticks: {
+                            color: tickColor,
+                            ...(yearlyCategory === 'game' ? { callback: (value) => formatMinutes(Number(value)) } : {}),
+                          },
+                          grid: { color: gridColor },
+                        },
+                      },
                     }}
                   />
                 ) : (
-                  <Pie
-                    data={{
-                      labels: pieLabels,
-                      datasets: [
-                        {
-                          data: toPercentages(pieValues, sectionTotal),
-                          backgroundColor: pieColors,
-                        },
-                      ],
-                    }}
-                    options={{
-                      responsive: true,
-                      plugins: { legend: { display: true }, tooltip: PIE_TOOLTIP },
-                    }}
-                  />
+                  <div className="filters-pie-wrapper">
+                    <Pie
+                      data={{
+                        labels: pieLabels,
+                        datasets: [
+                          {
+                            data: toPercentages(pieValues, sectionTotal),
+                            backgroundColor: pieColors,
+                          },
+                        ],
+                      }}
+                      options={{
+                        responsive: true,
+                        maintainAspectRatio: false,
+                        color: tickColor,
+                        plugins: { legend: { display: true, labels: { color: tickColor } }, tooltip: PIE_TOOLTIP },
+                      }}
+                    />
+                  </div>
                 )}
               </div>
             );

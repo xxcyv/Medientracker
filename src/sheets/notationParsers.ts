@@ -36,7 +36,7 @@ export type ParsedLine =
 // Matches an integer or a decimal number using either a comma or a dot as the decimal separator.
 const NUMBER_PATTERN = '\\d+(?:[.,]\\d+)?';
 
-const GAME_PATTERN = /^(.+?)\s*\((\d{1,2}):(\d{2})h\)$/;
+const GAME_PATTERN = /^(.+?)\s*\((\d+):(\d{2})h\)$/;
 const CRITICAL_ROLE_EPISODE_PATTERN = /^Critical Role:\s*C(\d+)E(\d+)\s*geschaut$/i;
 const CRITICAL_ROLE_UNKNOWN_PATTERN = /^Critical Role\s*geschaut$/i;
 const SERIES_EPISODES_PATTERN = new RegExp(`^(.+?):\\s*(${NUMBER_PATTERN})\\s*(?:Folgen?|Parts?)\\s*geschaut$`, 'i');
@@ -119,7 +119,8 @@ export function toDailyEntry(parsed: ParsedLine, date: string | null, raw: strin
         name: 'Critical Role',
         entry: {
           date,
-          amount: 0, // Episode count for Critical Role is derived later by grouping episode numbers.
+          // One episode can span several entries; count it only once, on the entry that names it.
+          amount: parsed.episodeNumber !== null ? 1 : 0,
           unit: 'episodes',
           episodeNumber: parsed.episodeNumber ?? undefined,
           raw,

@@ -20,6 +20,10 @@ interface AuthState {
 
 const AuthContext = createContext<AuthState | undefined>(undefined);
 
+// If the silent reload check doesn't call back at all (e.g. the browser closes Google's hidden
+// popup without a response), fall back to the login screen instead of loading forever.
+const SILENT_SIGN_IN_TIMEOUT_MS = 8000;
+
 // Loads the Google Identity Services script once, reusing it if it is already present.
 function loadGoogleIdentityServices(): Promise<void> {
   if (window.google?.accounts.oauth2) return Promise.resolve();
@@ -44,6 +48,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [tokenClient, setTokenClient] = useState<google.accounts.oauth2.TokenClient | null>(null);
   // Tracks whether the pending token request is the automatic reload check, so a denial doesn't surface as an error.
   const isSilentAttempt = useRef(false);
+  // Fallback timer for the silent reload check; cleared once its callback actually runs.
+  const silentSignInTimeout = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   useEffect(() => {
     loadGoogleIdentityServices()
@@ -59,6 +65,12 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         // Try to restore the session without any UI so a page reload doesn't force a fresh login.
         isSilentAttempt.current = true;
         client.requestAccessToken({ prompt: 'none' });
+        // Google's account-chooser popup can be closed (by the browser or by Google itself) without
+        // ever invoking the callback; without this, the app would be stuck on the loading screen.
+        silentSignInTimeout.current = setTimeout(() => {
+          isSilentAttempt.current = false;
+          setLoading(false);
+        }, SILENT_SIGN_IN_TIMEOUT_MS);
       })
       .catch((err) => {
         setError(err instanceof Error ? err.message : 'Anmeldung konnte nicht vorbereitet werden.');
@@ -66,6 +78,10 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       });
 
     async function handleTokenResponse(response: google.accounts.oauth2.TokenResponse) {
+      if (silentSignInTimeout.current) {
+        clearTimeout(silentSignInTimeout.current);
+        silentSignInTimeout.current = null;
+      }
       const wasSilentAttempt = isSilentAttempt.current;
       isSilentAttempt.current = false;
 
@@ -92,6 +108,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     }
 
     return () => {
+      if (silentSignInTimeout.current) clearTimeout(silentSignInTimeout.current);
       setTokenClient(null);
     };
   }, []);

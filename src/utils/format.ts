@@ -11,6 +11,16 @@ export const CATEGORY_LABELS: Record<Category, string> = {
   movie: 'Filme',
 };
 
+/** Formats a number with a fixed number of decimals, using a comma as the decimal separator. */
+export function formatDecimal(value: number, digits: number): string {
+  return value.toFixed(digits).replace('.', ',');
+}
+
+/** Formats a pie chart percentage to two decimals, showing "<0,01" for positive values that would otherwise round to 0. */
+export function formatPercentage(value: number): string {
+  return value > 0 && value < 0.01 ? '<0,01' : formatDecimal(value, 2);
+}
+
 /** Formats a minute count as "<h>:<mm>", matching the spreadsheet's own time notation. */
 function formatHoursMinutes(totalMinutes: number): string {
   const hours = Math.floor(totalMinutes / 60);
@@ -90,9 +100,9 @@ export function formatAverage(medium: Medium, average: number): string {
     case 'game':
       return formatMinutes(average);
     case 'series':
-      return `${average.toFixed(2)} ${pluralize(Number(average.toFixed(2)), 'Folge', 'Folgen')}/Tag`;
+      return `${formatDecimal(average, 2)} ${pluralize(Number(average.toFixed(2)), 'Folge', 'Folgen')}/Tag`;
     case 'book':
-      return `${average.toFixed(2)} ${medium.bookUnit === 'pages' ? pluralize(Number(average.toFixed(2)), 'Seite', 'Seiten') : 'Kapitel'}/Tag`;
+      return `${formatDecimal(average, 2)} ${medium.bookUnit === 'pages' ? pluralize(Number(average.toFixed(2)), 'Seite', 'Seiten') : 'Kapitel'}/Tag`;
     case 'movie':
       return '';
   }

@@ -23,10 +23,23 @@ export function buildMedia(extractions: RawExtraction[]): Medium[] {
     if (medium.category === 'book') {
       medium.bookUnit = determineBookUnit(medium.entries);
     }
+    if (medium.category === 'series' && medium.name === 'Critical Role') {
+      medium.entries.push(UNTRACKED_CRITICAL_ROLE_ENTRY);
+    }
   }
 
   return [...byName.values()];
 }
+
+// Episodes watched before per-episode numbers were tracked in the sheet, modeled as a dateless
+// legacy entry, the same way pre-tracking video game time is recorded in the "Legacy" sheet.
+const UNTRACKED_CRITICAL_ROLE_ENTRY: DailyEntry = {
+  date: null,
+  amount: 37,
+  unit: 'episodes',
+  raw: '37 Critical-Role-Folgen ohne Episodenzahl (vor Beginn der Episodenzaehlung)',
+  legacy: { years: [], days: 0 },
+};
 
 // Picks the unit used by the majority of a book's entries, defaulting to chapters on a tie.
 function determineBookUnit(entries: DailyEntry[]): 'chapters' | 'pages' {
@@ -101,18 +114,22 @@ export function computeStats(medium: Medium): MediumStats {
   };
 }
 
+// Special-cased because one Critical Role episode spans multiple days, unlike other series.
 function computeCriticalRoleStats(entries: DailyEntry[]): MediumStats {
   // Because one Critical Role episode is spread over multiple days, the episode count comes
   // from the number of distinct episode numbers seen, not from summing entry amounts.
   const knownEpisodeNumbers = new Set(
     entries.filter((entry) => entry.episodeNumber !== undefined).map((entry) => entry.episodeNumber),
   );
+  // The untracked-episode legacy entry has no episode number, so its amount is added separately.
+  const legacyEntries = entries.filter((entry) => entry.legacy !== undefined);
+  const totalEpisodes = knownEpisodeNumbers.size + legacyEntries.reduce((sum, entry) => sum + entry.amount, 0);
   const datedEntries = entries.filter((entry) => entry.date !== null);
   const daysConsumed = new Set(datedEntries.map((entry) => entry.date)).size;
 
   return {
-    mainValue: knownEpisodeNumbers.size,
+    mainValue: totalEpisodes,
     daysConsumed,
-    averagePerDay: daysConsumed > 0 ? knownEpisodeNumbers.size / daysConsumed : 0,
+    averagePerDay: daysConsumed > 0 ? totalEpisodes / daysConsumed : 0,
   };
 }

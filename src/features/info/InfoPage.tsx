@@ -15,7 +15,7 @@ export function InfoPage() {
         <h2>Liste</h2>
         <p>
           Zeigt alle erfassten Medien auf einen Blick. Über die Buttons oben lässt sich nach Kategorie
-          filtern (z.&nbsp;B. nur Spiele oder nur Serien). Ein Klick auf einen Eintrag öffnet weitere
+          filtern. Ein Klick auf einen Eintrag öffnet weitere
           Details, etwa die Anzahl der Tage, an denen das Medium genutzt wurde. Über das Lupensymbol
           lässt sich nach einem bestimmten Namen suchen. Mit „Gruppieren" lassen sich mehrere Einträge
           (z.&nbsp;B. Staffeln einer Serie) zu einem gemeinsamen Eintrag zusammenfassen.

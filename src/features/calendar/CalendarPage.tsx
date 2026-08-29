@@ -98,6 +98,14 @@ function toKey(date: Date): string {
   return format(date, 'yyyy-MM-dd');
 }
 
+// Builds the full grid of days (including leading/trailing days from adjacent months) for the month containing `date`.
+function getMonthGridDays(date: Date): Date[] {
+  const gridStart = startOfWeek(startOfMonth(date), { weekStartsOn: 1 });
+  const gridEnd = endOfWeek(endOfMonth(date), { weekStartsOn: 1 });
+  return eachDayOfInterval({ start: gridStart, end: gridEnd });
+}
+
+// Decorative calendar icon for the date-picker trigger button.
 function CalendarIcon() {
   return (
     <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true">
@@ -138,10 +146,7 @@ function DatePickerPopup({
     };
   }, [onClose]);
 
-  const monthStart = startOfMonth(viewDate);
-  const gridStart = startOfWeek(monthStart, { weekStartsOn: 1 });
-  const gridEnd = endOfWeek(endOfMonth(viewDate), { weekStartsOn: 1 });
-  const days = eachDayOfInterval({ start: gridStart, end: gridEnd });
+  const days = getMonthGridDays(viewDate);
 
   return (
     <div className="date-picker-popup" role="dialog" aria-label="Datum auswählen" ref={popupRef}>
@@ -216,10 +221,7 @@ function MonthView({
   entriesByDate: ReturnType<typeof buildEntriesByDate>;
   onSelectDay: (day: Date) => void;
 }) {
-  const monthStart = startOfMonth(date);
-  const gridStart = startOfWeek(monthStart, { weekStartsOn: 1 });
-  const gridEnd = endOfWeek(endOfMonth(date), { weekStartsOn: 1 });
-  const days = eachDayOfInterval({ start: gridStart, end: gridEnd });
+  const days = getMonthGridDays(date);
 
   return (
     <div className="month-view">
