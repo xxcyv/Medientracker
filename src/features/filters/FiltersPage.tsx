@@ -448,16 +448,6 @@ export function FiltersPage() {
                 ))}
               </select>
             </label>
-            {category !== 'all' && (
-              <button
-                type="button"
-                className={`filters-toggle${overviewDaysView ? ' active' : ''}`}
-                aria-pressed={overviewDaysView}
-                onClick={() => setDaysView((value) => !value)}
-              >
-                Anzahl Tage
-              </button>
-            )}
             <label>
               Zeitraum
               <select value={preset} onChange={(event) => setPreset(event.target.value as Preset)}>
@@ -526,6 +516,16 @@ export function FiltersPage() {
                   onChange={(event) => setCustomEntryLimit(Number(event.target.value))}
                 />
               </label>
+            )}
+            {category !== 'all' && (
+              <button
+                type="button"
+                className={`filters-toggle${overviewDaysView ? ' active' : ''}`}
+                aria-pressed={overviewDaysView}
+                onClick={() => setDaysView((value) => !value)}
+              >
+                Anzahl Tage
+              </button>
             )}
             {canIncludeOthers && (
               <label className="filters-checkbox">
