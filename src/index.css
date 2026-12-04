@@ -683,6 +683,10 @@ button:disabled {
   gap: 0.4rem;
 }
 
+.filters-controls .filters-toggle {
+  align-self: flex-end;
+}
+
 .filters-summary {
   font-weight: 600;
   margin-bottom: 1rem;

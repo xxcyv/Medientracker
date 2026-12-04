@@ -35,6 +35,9 @@ Die App ist ein rein statisches React/Vite-Frontend und wird auf GitHub Pages ge
   viele der am stärksten genutzten Medien angezeigt werden (Top 5/10/15 oder alle). Optional fasst
   „Andere“ alle übrigen Medien zu einem grauen Eintrag am Ende zusammen (nur bei gewählter Kategorie
   und wenn das Limit Einträge ausblendet); die Summenzeile berücksichtigt ihn nicht.  
+  Bei gewählter Kategorie wechselt der Button „Konsumierte Tage“ per Klick zwischen der
+  Kategorie-Statistik (z.B. Spielzeit, Folgen) und der Anzahl der Tage, an denen das jeweilige Medium
+  konsumiert wurde (Balken- und Kreisdiagramm).  
   Bücher mit
   unterschiedlichen Einheiten (Kapitel bzw. Seiten) werden dabei automatisch in getrennte
   Diagrammabschnitte aufgeteilt, da ihre Werte nicht direkt vergleichbar sind.  

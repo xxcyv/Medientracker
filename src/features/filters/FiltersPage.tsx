@@ -88,6 +88,8 @@ type ChartSection = {
   includesOthers?: boolean;
   /** Only set for the "Alle" overview: distinct days with any consumption vs. all days of the selected period. */
   dayCoverage?: { consumed: number; total: number };
+  /** Only set in the per-medium days view: distinct days on which any of the shown media was consumed. */
+  distinctDays?: number;
 };
 
 const OTHERS_LABEL = 'Andere';
@@ -166,6 +168,9 @@ export function FiltersPage() {
   const { theme } = useTheme();
   const [statistic, setStatistic] = useState<Statistic>('overview');
   const [chartType, setChartType] = useState<ChartType>('bar');
+  const [daysView, setDaysView] = useState(false);
+  // The days view only applies while a specific category is selected.
+  const overviewDaysView = category !== 'all' && daysView;
 
   // Chart.js draws to a canvas, so it can't pick up CSS variables. Mutating ChartJS.defaults only
   // affects charts at creation time, not already-rendered ones, so pass these colors explicitly
@@ -218,21 +223,22 @@ export function FiltersPage() {
   const effectiveYear = selectedYear ?? availableYears[0] ?? new Date().getFullYear();
 
   // Builds one bar-chart's worth of labels/values/totals for the given media, optionally under a sub-heading.
-  function buildOverviewSection(mediaGroup: Medium[], cat: Category, title?: string): ChartSection {
+  function buildOverviewSection(mediaGroup: Medium[], cat: Category, daysView: boolean, title?: string): ChartSection {
     // Computed once per call instead of once per entry below, since the range bounds don't change during the loop.
     const rangeStart = startOfDay(range.from);
     const rangeEnd = endOfDay(range.to);
     const allTotals = mediaGroup
       .map((medium) => {
-        const total = medium.entries
-          .filter(
-            (entry) =>
-              (entry.date && isWithinInterval(parseISO(entry.date), { start: rangeStart, end: rangeEnd })) ||
-              // Legacy entries have no date, but with "Gesamter Zeitraum" that's irrelevant, so count them too.
-              (preset === 'allTime' && entry.legacy !== undefined),
-          )
-          .reduce((sum, entry) => sum + entry.amount, 0);
-        return { name: medium.name, total };
+        const entriesInRange = medium.entries.filter(
+          (entry) =>
+            (entry.date && isWithinInterval(parseISO(entry.date), { start: rangeStart, end: rangeEnd })) ||
+            // Legacy entries have no date, but with "Gesamter Zeitraum" that's irrelevant, so count them too.
+            (preset === 'allTime' && entry.legacy !== undefined),
+        );
+        // Legacy entries have no date and therefore can't count as a consumed day.
+        const days = new Set(entriesInRange.flatMap((entry) => (entry.date ? [entry.date] : [])));
+        const total = daysView ? days.size : entriesInRange.reduce((sum, entry) => sum + entry.amount, 0);
+        return { name: medium.name, total, days };
       })
       .filter((item) => item.total > 0)
       .sort((a, b) => b.total - a.total);
@@ -252,9 +258,10 @@ export function FiltersPage() {
       title,
       labels,
       values,
-      valueLabel: title ?? valueLabelForCategory(cat, mediaGroup),
+      valueLabel: daysView ? 'Tage' : (title ?? valueLabelForCategory(cat, mediaGroup)),
       hasOthers,
       includesOthers,
+      distinctDays: daysView ? new Set(totalsByMedium.flatMap((item) => [...item.days])).size : undefined,
     };
   }
 
@@ -299,19 +306,20 @@ export function FiltersPage() {
       ];
     }
 
-    if (category === 'book') {
+    // Day counts are comparable across units, so the days view never splits books.
+    if (category === 'book' && !overviewDaysView) {
       const split = splitBooksByUnit(filteredMedia);
       if (split) {
         return [
-          buildOverviewSection(split.chapters, category, 'Kapitel'),
-          buildOverviewSection(split.pages, category, 'Seiten'),
+          buildOverviewSection(split.chapters, category, false, 'Kapitel'),
+          buildOverviewSection(split.pages, category, false, 'Seiten'),
         ];
       }
     }
 
-    return [buildOverviewSection(filteredMedia, category)];
+    return [buildOverviewSection(filteredMedia, category, overviewDaysView)];
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [media, category, range, preset, effectiveEntryLimit, includeOthers]);
+  }, [media, category, range, preset, effectiveEntryLimit, includeOthers, overviewDaysView]);
 
   // The "Andere" option only makes sense if the entry limit actually hides entries in at least one chart.
   const canIncludeOthers = category !== 'all' && chartSections.some((section) => section.hasOthers);
@@ -440,6 +448,16 @@ export function FiltersPage() {
                 ))}
               </select>
             </label>
+            {category !== 'all' && (
+              <button
+                type="button"
+                className={`filters-toggle${overviewDaysView ? ' active' : ''}`}
+                aria-pressed={overviewDaysView}
+                onClick={() => setDaysView((value) => !value)}
+              >
+                Anzahl Tage
+              </button>
+            )}
             <label>
               Zeitraum
               <select value={preset} onChange={(event) => setPreset(event.target.value as Preset)}>
@@ -527,7 +545,9 @@ export function FiltersPage() {
                 <p className="filters-summary">
                   {section.dayCoverage
                     ? `${section.dayCoverage.consumed} von ${section.dayCoverage.total} Tagen insgesamt`
-                    : `${category === 'game' ? formatMinutes(summaryTotal) : summaryTotal} ${toInlineLabel(section.valueLabel)} insgesamt`}
+                    : section.distinctDays !== undefined
+                      ? `${section.distinctDays} Tage insgesamt`
+                      : `${category === 'game' ? formatMinutes(summaryTotal) : summaryTotal} ${toInlineLabel(section.valueLabel)} insgesamt`}
                   {section.includesOthers && ` („${OTHERS_LABEL}“ ausgenommen)`}
                 </p>
 
@@ -556,14 +576,16 @@ export function FiltersPage() {
                       plugins: {
                         legend: { display: false },
                         tooltip:
-                          category === 'game' ? { callbacks: { label: (context) => formatMinutes(context.parsed.y ?? 0) } } : undefined,
+                          category === 'game' && !overviewDaysView
+                            ? { callbacks: { label: (context) => formatMinutes(context.parsed.y ?? 0) } }
+                            : undefined,
                       },
                       scales: {
                         x: { ticks: { color: tickColor }, grid: { color: gridColor } },
                         y: {
                           ticks: {
                             color: tickColor,
-                            ...(category === 'game' ? { callback: (value) => formatMinutes(Number(value)) } : {}),
+                            ...(category === 'game' && !overviewDaysView ? { callback: (value) => formatMinutes(Number(value)) } : {}),
                           },
                           grid: { color: gridColor },
                         },
