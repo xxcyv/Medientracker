@@ -370,21 +370,25 @@ export function FiltersPage() {
           </button>
         </div>
 
-        <div className="chart-type-toggle">
-          <span className="chart-type-toggle-label">
-            {chartType === 'bar' ? 'Balkendiagramm' : 'Kreisdiagramm'}
-          </span>
-          <button
-            type="button"
-            role="switch"
-            aria-checked={chartType === 'pie'}
-            aria-label="Diagrammtyp wechseln"
-            className="switch"
-            onClick={() => setChartType(chartType === 'bar' ? 'pie' : 'bar')}
-          >
-            <span className="switch-thumb" />
-          </button>
-        </div>
+        <button
+          type="button"
+          className="chart-type-button"
+          aria-label={chartType === 'bar' ? 'Als Kreisdiagramm anzeigen' : 'Als Balkendiagramm anzeigen'}
+          title={chartType === 'bar' ? 'Als Kreisdiagramm anzeigen' : 'Als Balkendiagramm anzeigen'}
+          onClick={() => setChartType(chartType === 'bar' ? 'pie' : 'bar')}
+        >
+          {/* Shows the chart type that a click switches to. */}
+          <svg className="chart-type-icon" viewBox="0 0 16 16" aria-hidden="true">
+            {chartType === 'bar' ? (
+              <>
+                <path d="M8 2a6 6 0 1 0 6 6H8z" />
+                <path d="M10 1.5A5.5 5.5 0 0 1 14.5 6H10z" />
+              </>
+            ) : (
+              <path d="M3 13V8M8 13V3M13 13V6" />
+            )}
+          </svg>
+        </button>
       </div>
 
       {statistic === 'overview' && (
