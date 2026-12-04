@@ -22,20 +22,48 @@ const AuthContext = createContext<AuthState | undefined>(undefined);
 
 // If the silent reload check doesn't call back at all (e.g. the browser closes Google's hidden
 // popup without a response), fall back to the login screen instead of loading forever.
-const SILENT_SIGN_IN_TIMEOUT_MS = 8000;
+const SILENT_SIGN_IN_TIMEOUT_MS = 4000;
 
-// Loads the Google Identity Services script once, reusing it if it is already present.
+// Marks this browser as having signed in before. Without it a silent check cannot succeed,
+// so the login screen is shown right away instead of waiting for Google to answer.
+const SESSION_HINT_KEY = 'google-session-hint';
+
+const GSI_SCRIPT_SRC = 'https://accounts.google.com/gsi/client';
+
+function hasSessionHint(): boolean {
+  try {
+    return localStorage.getItem(SESSION_HINT_KEY) === 'true';
+  } catch {
+    return false;
+  }
+}
+
+function setSessionHint(active: boolean): void {
+  try {
+    if (active) localStorage.setItem(SESSION_HINT_KEY, 'true');
+    else localStorage.removeItem(SESSION_HINT_KEY);
+  } catch {
+    // Storage may be unavailable (e.g. private mode); the hint is only an optimization.
+  }
+}
+
+// Loads the Google Identity Services script once, reusing the preloaded tag from index.html if present.
 function loadGoogleIdentityServices(): Promise<void> {
   if (window.google?.accounts.oauth2) return Promise.resolve();
 
   return new Promise((resolve, reject) => {
-    const script = document.createElement('script');
-    script.src = 'https://accounts.google.com/gsi/client';
-    script.async = true;
-    script.defer = true;
-    script.onload = () => resolve();
-    script.onerror = () => reject(new Error('Google Identity Services konnte nicht geladen werden.'));
-    document.head.append(script);
+    const script =
+      document.querySelector<HTMLScriptElement>(`script[src="${GSI_SCRIPT_SRC}"]`) ?? document.createElement('script');
+    script.addEventListener('load', () => resolve());
+    script.addEventListener('error', () => reject(new Error('Google Identity Services konnte nicht geladen werden.')));
+    if (!script.isConnected) {
+      script.src = GSI_SCRIPT_SRC;
+      script.async = true;
+      script.defer = true;
+      document.head.append(script);
+    }
+    // The preloaded script may have finished before the listeners were attached.
+    if (window.google?.accounts.oauth2) resolve();
   });
 }
 
@@ -52,6 +80,10 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const silentSignInTimeout = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   useEffect(() => {
+    const trySilentSignIn = hasSessionHint();
+    // Nothing to restore: show the login screen immediately while the Google script keeps loading.
+    if (!trySilentSignIn) setLoading(false);
+
     loadGoogleIdentityServices()
       .then(() => {
         if (!googleClientId) throw new Error('VITE_GOOGLE_CLIENT_ID ist nicht konfiguriert.');
@@ -59,8 +91,10 @@ export function AuthProvider({ children }: { children: ReactNode }) {
           client_id: googleClientId,
           scope: `${SHEETS_READONLY_SCOPE} openid email profile`,
           callback: handleTokenResponse,
+          error_callback: handleTokenError,
         });
         setTokenClient(client);
+        if (!trySilentSignIn) return;
 
         // Try to restore the session without any UI so a page reload doesn't force a fresh login.
         isSilentAttempt.current = true;
@@ -77,6 +111,16 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         setLoading(false);
       });
 
+    // Called when the popup can't open or is closed without a token response, so we needn't wait for the timeout.
+    function handleTokenError() {
+      if (silentSignInTimeout.current) {
+        clearTimeout(silentSignInTimeout.current);
+        silentSignInTimeout.current = null;
+      }
+      isSilentAttempt.current = false;
+      setLoading(false);
+    }
+
     async function handleTokenResponse(response: google.accounts.oauth2.TokenResponse) {
       if (silentSignInTimeout.current) {
         clearTimeout(silentSignInTimeout.current);
@@ -87,7 +131,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
       if (response.error || !response.access_token) {
         // A failed silent attempt just means the user needs to sign in manually; don't show it as an error.
-        if (!wasSilentAttempt) setError(response.error_description ?? 'Anmeldung fehlgeschlagen.');
+        if (wasSilentAttempt) setSessionHint(false);
+        else setError(response.error_description ?? 'Anmeldung fehlgeschlagen.');
         setLoading(false);
         return;
       }
@@ -98,6 +143,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         });
         if (!profileResponse.ok) throw new Error('Google-Profil konnte nicht geladen werden.');
         const profile = (await profileResponse.json()) as { email?: string; name?: string };
+        setSessionHint(true);
         setAccessToken(response.access_token);
         setUser({ displayName: profile.name ?? profile.email ?? 'Google-Konto', email: profile.email ?? '' });
       } catch (err) {
@@ -130,6 +176,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         window.google.accounts.oauth2.revoke(accessToken, () => resolve());
       });
     }
+    setSessionHint(false);
     setAccessToken(null);
     setUser(null);
   }, [accessToken]);

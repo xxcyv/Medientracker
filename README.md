@@ -64,7 +64,10 @@ Die App ist ein rein statisches React/Vite-Frontend und wird auf GitHub Pages ge
   gespeichert.
 
 Der Zugriffstoken läuft nach etwa einer Stunde ab und wird nicht persistiert. Nach einem Neuladen
-der Seite muss man sich deshalb erneut anmelden.
+der Seite wird die Sitzung still bei Google wiederhergestellt. Dafür merkt sich die App im
+`localStorage` nur ein Flag (kein Token), dass auf diesem Gerät schon einmal eine Anmeldung
+erfolgt ist. Fehlt das Flag (z.B. beim ersten Aufruf oder nach dem Abmelden), erscheint der
+Anmelde-Bildschirm sofort, ohne auf Google zu warten.
 
 ## Einmalige Einrichtung
 
