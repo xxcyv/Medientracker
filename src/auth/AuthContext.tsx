@@ -112,12 +112,21 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       });
 
     // Called when the popup can't open or is closed without a token response, so we needn't wait for the timeout.
-    function handleTokenError() {
+    function handleTokenError(error: { type: string }) {
       if (silentSignInTimeout.current) {
         clearTimeout(silentSignInTimeout.current);
         silentSignInTimeout.current = null;
       }
+      const wasSilentAttempt = isSilentAttempt.current;
       isSilentAttempt.current = false;
+      // Google's check runs in a popup; if the browser blocked it, tell the user why they were logged out.
+      // The session hint is kept so the automatic login works again once popups are allowed.
+      if (wasSilentAttempt && error.type === 'popup_failed_to_open') {
+        setError(
+          'Die automatische Anmeldung ist fehlgeschlagen, weil der Browser Popups blockiert hat. ' +
+            'Erlaube Popups für diese Seite und lade sie neu, oder melde dich manuell an.',
+        );
+      }
       setLoading(false);
     }
 
