@@ -11,6 +11,7 @@ import {
 } from 'chart.js';
 import {
   addDays,
+  differenceInCalendarDays,
   endOfDay,
   endOfMonth,
   endOfYear,
@@ -85,6 +86,8 @@ type ChartSection = {
   hasOthers?: boolean;
   /** True if the last label/value is the aggregated "Andere" bucket. */
   includesOthers?: boolean;
+  /** Only set for the "Alle" overview: distinct days with any consumption vs. all days of the selected period. */
+  dayCoverage?: { consumed: number; total: number };
 };
 
 const OTHERS_LABEL = 'Andere';
@@ -265,23 +268,33 @@ export function FiltersPage() {
       // overview chart instead shows how many distinct days each category was consumed on.
       const daysPerCategory = new Map<Category, Set<string>>();
       for (const cat of ALL_CATEGORIES) daysPerCategory.set(cat, new Set());
+      const consumedDays = new Set<string>();
       // Computed once for the whole loop instead of once per entry, since the range bounds don't change.
-      const rangeStart = startOfDay(range.from);
+      let rangeStart = startOfDay(range.from);
       const rangeEnd = endOfDay(range.to);
+      let earliestDate: Date | null = null;
       for (const medium of filteredMedia) {
         for (const entry of medium.entries) {
-          if (!entry.date || !isWithinInterval(parseISO(entry.date), { start: rangeStart, end: rangeEnd })) {
-            continue;
-          }
+          if (!entry.date) continue;
+          const date = parseISO(entry.date);
+          if (!isWithinInterval(date, { start: rangeStart, end: rangeEnd })) continue;
           daysPerCategory.get(medium.category)?.add(entry.date);
+          consumedDays.add(entry.date);
+          if (!earliestDate || date < earliestDate) earliestDate = date;
         }
       }
+      // "Gesamter Zeitraum" starts at an arbitrary date, so it begins at the first tracked day instead.
+      if (preset === 'allTime') rangeStart = earliestDate ? startOfDay(earliestDate) : rangeEnd;
+      // Days in the future can't have consumption yet, so they don't count towards the period.
+      const lastDay = rangeEnd < new Date() ? rangeEnd : new Date();
+      const totalDays = Math.max(0, differenceInCalendarDays(lastDay, rangeStart) + 1);
       return [
         {
           key: 'all',
           labels: ALL_CATEGORIES.map((cat) => CATEGORY_LABELS[cat]),
           values: ALL_CATEGORIES.map((cat) => daysPerCategory.get(cat)?.size ?? 0),
           valueLabel: 'Tage',
+          dayCoverage: { consumed: consumedDays.size, total: Math.max(totalDays, consumedDays.size) },
         },
       ];
     }
@@ -298,7 +311,7 @@ export function FiltersPage() {
 
     return [buildOverviewSection(filteredMedia, category)];
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [media, category, range, effectiveEntryLimit, includeOthers]);
+  }, [media, category, range, preset, effectiveEntryLimit, includeOthers]);
 
   // The "Andere" option only makes sense if the entry limit actually hides entries in at least one chart.
   const canIncludeOthers = category !== 'all' && chartSections.some((section) => section.hasOthers);
@@ -512,7 +525,9 @@ export function FiltersPage() {
               <div key={section.key} className="filters-chart-section">
                 {section.title && <h3>{section.title}</h3>}
                 <p className="filters-summary">
-                  {category === 'game' ? formatMinutes(summaryTotal) : summaryTotal} {toInlineLabel(section.valueLabel)} insgesamt
+                  {section.dayCoverage
+                    ? `${section.dayCoverage.consumed} von ${section.dayCoverage.total} Tagen insgesamt`
+                    : `${category === 'game' ? formatMinutes(summaryTotal) : summaryTotal} ${toInlineLabel(section.valueLabel)} insgesamt`}
                   {section.includesOthers && ` („${OTHERS_LABEL}“ ausgenommen)`}
                 </p>
 
