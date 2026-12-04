@@ -14,6 +14,8 @@ Die App ist ein rein statisches React/Vite-Frontend und wird auf GitHub Pages ge
   oder Seiten bei Büchern und Anzahl der Sichtungen bei Filmen.  
   Ein Klick auf einen Eintrag klappt Detailinfos wie konsumierte Tage, Durchschnitt pro Tag und die Jahre, in denen das Medium
   konsumiert wurde, auf. Über das Lupensymbol lässt sich die Liste per Volltextsuche einschränken. Groß- und Kleinschreibung wird dabei ignoriert.  
+  Sobald eine Kategorie gewählt ist, wechselt ein Sortier-Button zwischen alphabetischer Sortierung (Standard)
+  und absteigendem Konsum (bei gleichem Wert alphabetisch).  
   Über den "Gruppieren"-Modus lassen sich
   mehrere Medien einer Kategorie (z.B. die Bände einer Buchreihe oder Staffeln einer Serie) zu
   einem gemeinsamen Eintrag mit einem selbst vergebenen Namen zusammenfassen oder nachträglich zu

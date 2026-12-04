@@ -3,6 +3,7 @@ import { useData } from '../../data/DataContext';
 import { useCategoryFilter } from '../../state/CategoryFilterContext';
 import { ALL_CATEGORIES, CATEGORY_LABELS } from '../../utils/format';
 import { asyncStateView } from '../../components/AsyncState';
+import { computeStats } from '../../sheets/aggregate';
 import { MediaListItem } from './MediaListItem';
 
 /** Overview of all tracked media, grouped by category, with each medium's headline statistic. */
@@ -15,6 +16,7 @@ export function MediaListPage() {
   const [targetGroupId, setTargetGroupId] = useState('');
   const [searchTerm, setSearchTerm] = useState('');
   const [searchOpen, setSearchOpen] = useState(false);
+  const [sortMode, setSortMode] = useState<'alphabetical' | 'consumption'>('alphabetical');
   const searchInputRef = useRef<HTMLInputElement>(null);
 
   // Focuses the search field as soon as it appears, so typing works right after clicking the icon.
@@ -40,13 +42,20 @@ export function MediaListPage() {
     if (activeCategory === 'all' && groupingMode) toggleGroupingMode();
   }, [activeCategory]);
 
-  // Filters media by the active category and search term (case-insensitive substring match), then sorts alphabetically.
+  // Filters media by the active category and search term (case-insensitive substring match), then sorts them.
+  // Consumption sorting only applies within a single category, since values of different categories aren't comparable.
   const groupedMedia = useMemo(() => {
     const byCategory = activeCategory === 'all' ? media : media.filter((medium) => medium.category === activeCategory);
     const term = searchTerm.trim().toLowerCase();
     const filtered = term ? byCategory.filter((medium) => medium.name.toLowerCase().includes(term)) : byCategory;
-    return [...filtered].sort((a, b) => a.name.localeCompare(b.name));
-  }, [media, activeCategory, searchTerm]);
+    if (activeCategory === 'all' || sortMode === 'alphabetical') {
+      return [...filtered].sort((a, b) => a.name.localeCompare(b.name));
+    }
+    return filtered
+      .map((medium) => ({ medium, consumption: computeStats(medium).mainValue }))
+      .sort((a, b) => b.consumption - a.consumption || a.medium.name.localeCompare(b.medium.name))
+      .map(({ medium }) => medium);
+  }, [media, activeCategory, searchTerm, sortMode]);
 
   // Enters/exits grouping mode and resets any in-progress selection.
   function toggleGroupingMode() {
@@ -111,6 +120,29 @@ export function MediaListPage() {
           </div>
 
           <div className="list-toolbar-right">
+            {activeCategory !== 'all' && (
+              <button
+                type="button"
+                className="list-search-toggle"
+                aria-label={sortMode === 'alphabetical' ? 'Nach Konsum sortieren' : 'Alphabetisch sortieren'}
+                title={sortMode === 'alphabetical' ? 'Nach Konsum sortieren' : 'Alphabetisch sortieren'}
+                onClick={() => setSortMode((mode) => (mode === 'alphabetical' ? 'consumption' : 'alphabetical'))}
+              >
+                {/* Shows the sorting that a click switches to. */}
+                <svg className="sort-icon" viewBox="0 0 16 16" aria-hidden="true">
+                  {sortMode === 'alphabetical' ? (
+                    <path d="M2 3h12M2 8h8M2 13h4" />
+                  ) : (
+                    <>
+                      <text x="1" y="7" fontSize="7" fontWeight="700" stroke="none" fill="currentColor">A</text>
+                      <text x="1" y="15" fontSize="7" fontWeight="700" stroke="none" fill="currentColor">Z</text>
+                      <path d="M12 2v12M9.5 11.5 12 14l2.5-2.5" />
+                    </>
+                  )}
+                </svg>
+              </button>
+            )}
+
             <button
               type="button"
               className={`grouping-toggle${groupingMode ? ' active' : ''}`}

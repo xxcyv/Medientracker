@@ -18,7 +18,9 @@ export function InfoPage() {
           filtern. Ein Klick auf einen Eintrag öffnet weitere
           Details, etwa die Anzahl der Tage, an denen das Medium genutzt wurde. Über das Lupensymbol
           lässt sich nach einem bestimmten Namen suchen. Mit „Gruppieren" lassen sich mehrere Einträge
-          (z.&nbsp;B. Staffeln einer Serie) zu einem gemeinsamen Eintrag zusammenfassen.
+          (z.&nbsp;B. Staffeln einer Serie) zu einem gemeinsamen Eintrag zusammenfassen. Ist eine
+          Kategorie gewählt, wechselt der Sortier-Button zwischen alphabetischer Reihenfolge und
+          absteigendem Konsum.
         </p>
       </section>
 
