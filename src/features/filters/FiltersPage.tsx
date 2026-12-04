@@ -81,7 +81,14 @@ type ChartSection = {
   labels: string[];
   values: number[];
   valueLabel: string;
+  /** True if the entry limit cut off entries, i.e. an "Andere" bucket would be non-empty. */
+  hasOthers?: boolean;
+  /** True if the last label/value is the aggregated "Andere" bucket. */
+  includesOthers?: boolean;
 };
+
+const OTHERS_LABEL = 'Andere';
+const OTHERS_COLOR = '#9aa0a6';
 
 /** One yearly bar chart's worth of data; `title` is set when a category was split into sub-charts (e.g. book units). */
 type YearlySection = {
@@ -169,6 +176,7 @@ export function FiltersPage() {
   const [granularity, setGranularity] = useState<Granularity>('month');
   const [entryLimit, setEntryLimit] = useState<EntryLimit>(15);
   const [customEntryLimit, setCustomEntryLimit] = useState(20);
+  const [includeOthers, setIncludeOthers] = useState(false);
   // Resolves the entry-limit selection into the actual slice size, falling back to "no limit" for invalid custom input.
   const effectiveEntryLimit = entryLimit === 'custom' ? (customEntryLimit > 0 ? customEntryLimit : undefined) : entryLimit;
 
@@ -211,7 +219,7 @@ export function FiltersPage() {
     // Computed once per call instead of once per entry below, since the range bounds don't change during the loop.
     const rangeStart = startOfDay(range.from);
     const rangeEnd = endOfDay(range.to);
-    const totalsByMedium = mediaGroup
+    const allTotals = mediaGroup
       .map((medium) => {
         const total = medium.entries
           .filter(
@@ -224,15 +232,26 @@ export function FiltersPage() {
         return { name: medium.name, total };
       })
       .filter((item) => item.total > 0)
-      .sort((a, b) => b.total - a.total)
-      .slice(0, effectiveEntryLimit === 'all' ? undefined : effectiveEntryLimit);
+      .sort((a, b) => b.total - a.total);
+    const limit = effectiveEntryLimit === 'all' ? undefined : effectiveEntryLimit;
+    const totalsByMedium = allTotals.slice(0, limit);
+    const hasOthers = limit !== undefined && allTotals.length > limit;
+    const includesOthers = hasOthers && includeOthers;
+    const labels = totalsByMedium.map((item) => item.name);
+    const values = totalsByMedium.map((item) => item.total);
+    if (includesOthers) {
+      labels.push(OTHERS_LABEL);
+      values.push(allTotals.slice(limit).reduce((sum, item) => sum + item.total, 0));
+    }
 
     return {
       key: title ?? cat,
       title,
-      labels: totalsByMedium.map((item) => item.name),
-      values: totalsByMedium.map((item) => item.total),
+      labels,
+      values,
       valueLabel: title ?? valueLabelForCategory(cat, mediaGroup),
+      hasOthers,
+      includesOthers,
     };
   }
 
@@ -279,7 +298,10 @@ export function FiltersPage() {
 
     return [buildOverviewSection(filteredMedia, category)];
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [media, category, range, effectiveEntryLimit]);
+  }, [media, category, range, effectiveEntryLimit, includeOthers]);
+
+  // The "Andere" option only makes sense if the entry limit actually hides entries in at least one chart.
+  const canIncludeOthers = category !== 'all' && chartSections.some((section) => section.hasOthers);
 
   const yearlyLabels = useMemo(() => bucketLabels(effectiveYear, granularity), [effectiveYear, granularity]);
 
@@ -474,15 +496,24 @@ export function FiltersPage() {
                 />
               </label>
             )}
+            {canIncludeOthers && (
+              <label className="filters-checkbox">
+                <input type="checkbox" checked={includeOthers} onChange={(event) => setIncludeOthers(event.target.checked)} />
+                „Andere“ anzeigen
+              </label>
+            )}
           </div>
 
           {chartSections.map((section) => {
             const sectionTotal = section.values.reduce((sum, value) => sum + value, 0);
+            // "Andere" is the last value and is excluded from the displayed sum.
+            const summaryTotal = section.includesOthers ? sectionTotal - section.values[section.values.length - 1] : sectionTotal;
             return (
               <div key={section.key} className="filters-chart-section">
                 {section.title && <h3>{section.title}</h3>}
                 <p className="filters-summary">
-                  {category === 'game' ? formatMinutes(sectionTotal) : sectionTotal} {toInlineLabel(section.valueLabel)} insgesamt
+                  {category === 'game' ? formatMinutes(summaryTotal) : summaryTotal} {toInlineLabel(section.valueLabel)} insgesamt
+                  {section.includesOthers && ` („${OTHERS_LABEL}“ ausgenommen)`}
                 </p>
 
                 {chartType === 'bar' ? (
@@ -496,7 +527,11 @@ export function FiltersPage() {
                           backgroundColor:
                             category === 'all'
                               ? ALL_CATEGORIES.map((cat) => CATEGORY_CHART_COLORS[cat])
-                              : CATEGORY_CHART_COLORS[category],
+                              : section.includesOthers
+                                ? section.values.map((_, index) =>
+                                    index === section.values.length - 1 ? OTHERS_COLOR : CATEGORY_CHART_COLORS[category],
+                                  )
+                                : CATEGORY_CHART_COLORS[category],
                         },
                       ],
                     }}
@@ -531,7 +566,9 @@ export function FiltersPage() {
                             backgroundColor:
                               category === 'all'
                                 ? ALL_CATEGORIES.map((cat) => CATEGORY_CHART_COLORS[cat])
-                                : generateSlicePalette(section.values.length),
+                                : section.includesOthers
+                                  ? [...generateSlicePalette(section.values.length - 1), OTHERS_COLOR]
+                                  : generateSlicePalette(section.values.length),
                           },
                         ],
                       }}

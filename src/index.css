@@ -450,6 +450,21 @@ button:disabled {
   font-weight: 600;
 }
 
+.date-picker-quick-select {
+  display: flex;
+  gap: 0.3rem;
+}
+
+.date-picker-quick-select select {
+  padding: 0.2rem 0.3rem;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: var(--bg);
+  color: inherit;
+  font: inherit;
+  font-size: 0.85rem;
+}
+
 .date-picker-weekdays {
   display: grid;
   grid-template-columns: repeat(7, 1fr);
@@ -625,49 +640,25 @@ button:disabled {
   margin-bottom: 0;
 }
 
-.chart-type-toggle {
-  display: flex;
-  align-items: center;
-  gap: 0.5rem;
-}
-
-.chart-type-toggle-label {
-  font-size: 0.85rem;
-  font-weight: 600;
-  color: var(--text-muted);
-}
-
-.switch {
-  position: relative;
+.chart-type-button {
   flex-shrink: 0;
-  width: 44px;
-  height: 24px;
-  padding: 0;
+  padding: 0.4rem 0.6rem;
   border: 1px solid var(--border);
-  border-radius: 999px;
-  background: var(--surface);
-  cursor: pointer;
-  transition: background-color 0.2s ease, border-color 0.2s ease;
-}
-
-.switch[aria-checked='true'] {
-  background: var(--accent);
-  border-color: var(--accent);
-}
-
-.switch-thumb {
-  position: absolute;
-  top: 2px;
-  left: 2px;
-  width: 18px;
-  height: 18px;
-  border-radius: 50%;
+  border-radius: 6px;
   background: var(--bg);
-  transition: transform 0.2s ease;
+  line-height: 1;
+  cursor: pointer;
 }
 
-.switch[aria-checked='true'] .switch-thumb {
-  transform: translateX(20px);
+.chart-type-icon {
+  display: block;
+  width: 1rem;
+  height: 1rem;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.8;
+  stroke-linecap: round;
+  stroke-linejoin: round;
 }
 
 .filters-controls {
@@ -683,6 +674,13 @@ button:disabled {
   gap: 0.25rem;
   font-size: 0.85rem;
   color: var(--text-muted);
+}
+
+.filters-controls label.filters-checkbox {
+  flex-direction: row;
+  align-items: flex-end;
+  align-self: flex-end;
+  gap: 0.4rem;
 }
 
 .filters-summary {

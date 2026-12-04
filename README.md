@@ -32,7 +32,9 @@ Die App ist ein rein statisches React/Vite-Frontend und wird auf GitHub Pages ge
   Kreisdiagramm werden die Werte als Prozentanteile angezeigt) und lässt sich nach Kategorie sowie
   Zeitraum filtern.  
   In der Übersicht lässt sich zusätzlich begrenzen, wie
-  viele der am stärksten genutzten Medien angezeigt werden (Top 5/10/15 oder alle).  
+  viele der am stärksten genutzten Medien angezeigt werden (Top 5/10/15 oder alle). Optional fasst
+  „Andere“ alle übrigen Medien zu einem grauen Eintrag am Ende zusammen (nur bei gewählter Kategorie
+  und wenn das Limit Einträge ausblendet); die Summenzeile berücksichtigt ihn nicht.  
   Bücher mit
   unterschiedlichen Einheiten (Kapitel bzw. Seiten) werden dabei automatisch in getrennte
   Diagrammabschnitte aufgeteilt, da ihre Werte nicht direkt vergleichbar sind.  
