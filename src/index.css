@@ -212,7 +212,7 @@ button:disabled {
   padding: 0.4rem 0.6rem;
   border: 1px solid var(--border);
   border-radius: 6px;
-  background: var(--bg);
+  background: var(--surface);
   line-height: 1;
   font-size: 1rem;
   cursor: pointer;
@@ -645,7 +645,7 @@ button:disabled {
   padding: 0.4rem 0.6rem;
   border: 1px solid var(--border);
   border-radius: 6px;
-  background: var(--bg);
+  background: var(--surface);
   line-height: 1;
   cursor: pointer;
 }
