@@ -29,6 +29,7 @@ export function CalendarPage() {
   const [pickerOpen, setPickerOpen] = useState(false);
 
   const entriesByDate = useMemo(() => buildEntriesByDate(media), [media]);
+  const entryDateKeys = useMemo(() => Array.from(entriesByDate.keys()), [entriesByDate]);
 
   const asyncState = asyncStateView(loading, error);
   if (asyncState) return asyncState;
@@ -76,6 +77,7 @@ export function CalendarPage() {
             {pickerOpen && (
               <DatePickerPopup
                 date={selectedDate}
+                entryDateKeys={entryDateKeys}
                 onSelect={setSelectedDate}
                 onClose={() => setPickerOpen(false)}
               />
@@ -105,6 +107,22 @@ function getMonthGridDays(date: Date): Date[] {
   return eachDayOfInterval({ start: gridStart, end: gridEnd });
 }
 
+const MONTH_NAMES = Array.from({ length: 12 }, (_, month) => format(new Date(2000, month, 1), 'MMMM', { locale: de }));
+
+// Years offered in the quick-select: the contiguous range from the first to the last year with data
+// (so years without data in between stay selectable), widened to always include the displayed year.
+function getYearOptions(entryDateKeys: Iterable<string>, displayedYear: number): number[] {
+  let first = displayedYear;
+  let last = displayedYear;
+  for (const key of entryDateKeys) {
+    const year = Number(key.slice(0, 4));
+    if (!Number.isFinite(year)) continue;
+    first = Math.min(first, year);
+    last = Math.max(last, year);
+  }
+  return Array.from({ length: last - first + 1 }, (_, index) => first + index);
+}
+
 // Decorative calendar icon for the date-picker trigger button.
 function CalendarIcon() {
   return (
@@ -120,10 +138,12 @@ function CalendarIcon() {
 // Small month picker popup that lets the user jump directly to any date.
 function DatePickerPopup({
   date,
+  entryDateKeys,
   onSelect,
   onClose,
 }: {
   date: Date;
+  entryDateKeys: string[];
   onSelect: (day: Date) => void;
   onClose: () => void;
 }) {
@@ -154,7 +174,30 @@ function DatePickerPopup({
         <button type="button" onClick={() => setViewDate((current) => addMonths(current, -1))} aria-label="Vorheriger Monat">
           ‹
         </button>
-        <span>{format(viewDate, 'MMMM yyyy', { locale: de })}</span>
+        <div className="date-picker-quick-select">
+          <select
+            value={viewDate.getMonth()}
+            aria-label="Monat auswählen"
+            onChange={(event) => setViewDate((current) => new Date(current.getFullYear(), Number(event.target.value), 1))}
+          >
+            {MONTH_NAMES.map((name, index) => (
+              <option key={name} value={index}>
+                {name}
+              </option>
+            ))}
+          </select>
+          <select
+            value={viewDate.getFullYear()}
+            aria-label="Jahr auswählen"
+            onChange={(event) => setViewDate((current) => new Date(Number(event.target.value), current.getMonth(), 1))}
+          >
+            {getYearOptions(entryDateKeys, viewDate.getFullYear()).map((year) => (
+              <option key={year} value={year}>
+                {year}
+              </option>
+            ))}
+          </select>
+        </div>
         <button type="button" onClick={() => setViewDate((current) => addMonths(current, 1))} aria-label="Nächster Monat">
           ›
         </button>
