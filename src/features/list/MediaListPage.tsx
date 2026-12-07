@@ -1,9 +1,13 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
-import { useData } from '../../data/DataContext';
-import { useCategoryFilter } from '../../state/CategoryFilterContext';
+// List page: shows all tracked media with their headline statistic, with category filter, search,
+// sorting and the option to merge several media into user-defined groups.
+
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useData } from '../../data/useData';
+import { useCategoryFilter } from '../../state/useCategoryFilter';
 import { ALL_CATEGORIES, CATEGORY_LABELS } from '../../utils/format';
 import { asyncStateView } from '../../components/AsyncState';
 import { computeStats } from '../../sheets/aggregate';
+import type { Medium } from '../../sheets/types';
 import { MediaListItem } from './MediaListItem';
 
 /** Overview of all tracked media, grouped by category, with each medium's headline statistic. */
@@ -11,8 +15,10 @@ export function MediaListPage() {
   const { media, loading, error, groups, createGroup, addToGroup, deleteGroup } = useData();
   const { listCategory: activeCategory, setListCategory: setActiveCategory } = useCategoryFilter();
   const [groupingMode, setGroupingMode] = useState(false);
+  // Names of the media ticked for grouping
   const [selectedNames, setSelectedNames] = useState<Set<string>>(new Set());
   const [groupLabel, setGroupLabel] = useState('');
+  // Empty while no group is chosen in the "add to group" dropdown
   const [targetGroupId, setTargetGroupId] = useState('');
   const [searchTerm, setSearchTerm] = useState('');
   const [searchOpen, setSearchOpen] = useState(false);
@@ -30,17 +36,24 @@ export function MediaListPage() {
     [groups, activeCategory],
   );
 
-  // Keeps the dropdown selection valid whenever the list of existing groups changes.
+  // Enters/exits grouping mode and resets any in-progress selection.
+  const toggleGroupingMode = useCallback(() => {
+    setGroupingMode((value) => !value);
+    setSelectedNames(new Set());
+    setGroupLabel('');
+    setTargetGroupId('');
+  }, []);
+
+  // Keeps the dropdown selection valid whenever the list of existing groups changes; an empty selection
+  // (the "Bitte Gruppe auswählen" placeholder) stays empty until the user picks a group.
   useEffect(() => {
-    if (!existingGroups.some((group) => group.id === targetGroupId)) {
-      setTargetGroupId(existingGroups[0]?.id ?? '');
-    }
+    setTargetGroupId((current) => (existingGroups.some((group) => group.id === current) ? current : ''));
   }, [existingGroups]);
 
   // Exits grouping mode when the category filter is cleared, since grouping requires a category.
   useEffect(() => {
     if (activeCategory === 'all' && groupingMode) toggleGroupingMode();
-  }, [activeCategory]);
+  }, [activeCategory, groupingMode, toggleGroupingMode]);
 
   // Filters media by the active category and search term (case-insensitive substring match), then sorts them.
   // Consumption sorting only applies within a single category, since values of different categories aren't comparable.
@@ -57,17 +70,10 @@ export function MediaListPage() {
       .map(({ medium }) => medium);
   }, [media, activeCategory, searchTerm, sortMode]);
 
-  // Enters/exits grouping mode and resets any in-progress selection.
-  function toggleGroupingMode() {
-    setGroupingMode((value) => !value);
-    setSelectedNames(new Set());
-    setGroupLabel('');
-    setTargetGroupId('');
-  }
-
   // Adds or removes a medium name from the current selection set.
   function toggleSelected(name: string) {
     setSelectedNames((current) => {
+      // Copy, since React state must not be mutated
       const next = new Set(current);
       if (next.has(name)) next.delete(name);
       else next.add(name);
@@ -79,6 +85,7 @@ export function MediaListPage() {
   function handleCreateGroup() {
     if (activeCategory === 'all' || selectedNames.size < 2 || !groupLabel.trim()) return;
     createGroup(activeCategory, [...selectedNames], groupLabel.trim());
+    // Ready for the next group
     setSelectedNames(new Set());
     setGroupLabel('');
   }
@@ -91,7 +98,8 @@ export function MediaListPage() {
   }
 
   // Finds and deletes the underlying group that produced this synthetic grouped medium.
-  function handleUngroup(medium: (typeof groupedMedia)[number]) {
+  function handleUngroup(medium: Medium) {
+    // Group media are named after the group's label
     const group = groups.find((candidate) => candidate.category === medium.category && candidate.label === medium.name);
     if (group) deleteGroup(group.id);
   }
@@ -192,7 +200,14 @@ export function MediaListPage() {
             {existingGroups.length > 0 && (
               <div className="grouping-bar-existing">
                 <span>Zu Gruppe hinzufügen:</span>
-                <select value={targetGroupId} onChange={(event) => setTargetGroupId(event.target.value)}>
+                <select
+                  className={targetGroupId ? undefined : 'grouping-select-placeholder'}
+                  value={targetGroupId}
+                  onChange={(event) => setTargetGroupId(event.target.value)}
+                >
+                  <option value="" disabled>
+                    Bitte Gruppe auswählen
+                  </option>
                   {existingGroups.map((group) => (
                     <option key={group.id} value={group.id}>
                       {group.label}
@@ -216,6 +231,7 @@ export function MediaListPage() {
             selectable={groupingMode && !medium.groupMembers}
             selected={selectedNames.has(medium.name)}
             onToggleSelect={() => toggleSelected(medium.name)}
+            // Only group items can be dissolved
             onUngroup={medium.groupMembers ? () => handleUngroup(medium) : undefined}
           />
         ))}

@@ -1,3 +1,5 @@
+// Vite build configuration: enables the React plugin and sets the public base path.
+
 import { defineConfig } from 'vite'
 import react from '@vitejs/plugin-react'
 

@@ -1,8 +1,12 @@
+// Export page: lets the user choose a category and time range and download the total statistic
+// of every medium as a .txt file.
+
 import { useMemo, useState } from 'react';
-import { useData } from '../../data/DataContext';
+import { useData } from '../../data/useData';
 import { ALL_CATEGORIES, CATEGORY_LABELS } from '../../utils/format';
 import { buildExportFilename, buildExportLines, downloadTextFile, type ExportRange } from '../../utils/export';
 import { asyncStateView } from '../../components/AsyncState';
+import { yearOfIsoDate } from '../../sheets/dateUtils';
 import type { Category } from '../../sheets/types';
 
 type RangeMode = 'all' | 'year' | 'custom';
@@ -22,7 +26,7 @@ export function ExportPage() {
     for (const medium of media) {
       if (medium.category !== category) continue;
       for (const entry of medium.entries) {
-        if (entry.date) years.add(Number(entry.date.slice(0, 4)));
+        if (entry.date) years.add(yearOfIsoDate(entry.date));
       }
     }
     return [...years].sort((a, b) => b - a);
@@ -32,8 +36,10 @@ export function ExportPage() {
   const range = useMemo<ExportRange>(() => {
     if (rangeMode === 'year') return year ?? availableYears[0] ?? 'all';
     if (rangeMode === 'custom' && customFrom && customTo) {
+      // The dates are swapped if entered in the wrong order
       return customFrom <= customTo ? { start: customFrom, end: customTo } : { start: customTo, end: customFrom };
     }
+    // Incomplete custom ranges fall back to all years
     return 'all';
   }, [rangeMode, year, availableYears, customFrom, customTo]);
 
@@ -87,21 +93,22 @@ export function ExportPage() {
           </label>
         )}
         {rangeMode === 'custom' && (
-          <label>
-            Von
-            <input type="date" value={customFrom} onChange={(event) => setCustomFrom(event.target.value)} />
-          </label>
-        )}
-        {rangeMode === 'custom' && (
-          <label>
-            Bis
-            <input type="date" value={customTo} onChange={(event) => setCustomTo(event.target.value)} />
-          </label>
+          <>
+            <label>
+              Von
+              <input type="date" value={customFrom} onChange={(event) => setCustomFrom(event.target.value)} />
+            </label>
+            <label>
+              Bis
+              <input type="date" value={customTo} onChange={(event) => setCustomTo(event.target.value)} />
+            </label>
+          </>
         )}
       </div>
 
       <p className="filters-summary">{lines.length} Medien im gewählten Zeitraum</p>
 
+      {/* Nothing to download if no medium matches */}
       <button type="button" onClick={handleExport} disabled={lines.length === 0}>
         Als .txt exportieren
       </button>

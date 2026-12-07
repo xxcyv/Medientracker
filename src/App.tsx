@@ -1,6 +1,11 @@
+// Root component of the app: wires up the global providers, the hash-based router and the
+// routes of all pages. Pages are only reachable once a user is signed in; otherwise the
+// login screen is shown.
+
 import { useEffect, useRef } from 'react';
 import { HashRouter, Route, Routes, useNavigate } from 'react-router-dom';
-import { AuthProvider, useAuth } from './auth/AuthContext';
+import { AuthProvider } from './auth/AuthContext';
+import { useAuth } from './auth/useAuth';
 import { DataProvider } from './data/DataContext';
 import { ThemeProvider } from './theme/ThemeContext';
 import { CategoryFilterProvider } from './state/CategoryFilterContext';
@@ -27,6 +32,7 @@ function AppRoutes() {
     hasCheckedFirstLogin.current = true;
     if (!localStorage.getItem(INFO_SEEN_KEY)) {
       localStorage.setItem(INFO_SEEN_KEY, 'true');
+      // Replace instead of push, so the back button doesn't return to the page before the redirect.
       navigate('/info', { replace: true });
     }
   }, [user, accessToken, navigate]);
@@ -38,6 +44,7 @@ function AppRoutes() {
     <DataProvider>
       <CategoryFilterProvider>
         <Routes>
+          {/* All pages are nested under the Layout, which renders them via <Outlet /> */}
           <Route element={<Layout />}>
             <Route path="info" element={<InfoPage />} />
             <Route index element={<MediaListPage />} />

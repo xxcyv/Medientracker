@@ -17,7 +17,9 @@ declare namespace google.accounts.oauth2 {
     error_callback?: (error: { type: string }) => void;
   }
 
+  // Creates the client that requests OAuth access tokens.
   function initTokenClient(config: TokenClientConfig): TokenClient;
+  // Revokes an access token, calling back once Google has processed it.
   function revoke(token: string, callback: () => void): void;
 }
 

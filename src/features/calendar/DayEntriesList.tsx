@@ -1,3 +1,5 @@
+// List of the entries consumed on one day, shown in the calendar views.
+
 import { CATEGORY_LABELS, formatDailyAmount } from '../../utils/format';
 import { CATEGORY_COLORS } from '../../utils/categoryColors';
 import type { CalendarEntry } from '../../sheets/calendarUtils';
@@ -15,6 +17,7 @@ export function DayEntriesList({ entries }: DayEntriesListProps) {
       {entries.map((entry, index) => (
         <li key={index}>
           <span className="day-entry-info">
+            {/* Badge in the category's color */}
             <span
               className="day-entry-category"
               style={{ backgroundColor: CATEGORY_COLORS[entry.category].base, color: CATEGORY_COLORS[entry.category].text }}

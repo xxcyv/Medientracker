@@ -1,3 +1,5 @@
+// Color palettes per media category, used for badges, calendar dots and chart bars.
+
 import type { Category } from '../sheets/types';
 
 /**

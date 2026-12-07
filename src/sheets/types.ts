@@ -1,5 +1,10 @@
+// Domain types shared by the whole app: categories, daily entries, media, groups and statistics.
+
 // The four supported media categories. A medium always belongs to exactly one of these.
 export type Category = 'game' | 'series' | 'book' | 'movie';
+
+// Name of the one series with special episode handling, since a single episode spans multiple days.
+export const CRITICAL_ROLE_NAME = 'Critical Role';
 
 // Unit used to express the amount consumed on a single day, depending on the category.
 export type AmountUnit = 'minutes' | 'episodes' | 'chapters' | 'pages' | 'watch';

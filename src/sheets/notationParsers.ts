@@ -1,4 +1,8 @@
-import type { DailyEntry } from './types';
+// Parsing of the free-text notation in the sheet's "Freizeit" cells: recognizes games, series,
+// Critical Role episodes, books and movies, ignores drawing sessions and converts each
+// recognized line into a normalized daily entry.
+
+import { CRITICAL_ROLE_NAME, type DailyEntry } from './types';
 
 // Keywords that mark an entry as a drawing session, which must be ignored entirely.
 const DRAWING_KEYWORDS = [
@@ -36,7 +40,7 @@ export type ParsedLine =
 // Matches an integer or a decimal number using either a comma or a dot as the decimal separator.
 const NUMBER_PATTERN = '\\d+(?:[.,]\\d+)?';
 
-const GAME_PATTERN = /^(.+?)\s*\((\d+):(\d{2})h\)$/;
+const GAME_PATTERN = /^(.+?)\s*\((\d+):(\d{2})h\)$/; // "<Name> (h:mm h)"
 const CRITICAL_ROLE_EPISODE_PATTERN = /^Critical Role:\s*C(\d+)E(\d+)\s*geschaut$/i;
 const CRITICAL_ROLE_UNKNOWN_PATTERN = /^Critical Role\s*geschaut$/i;
 const SERIES_EPISODES_PATTERN = new RegExp(`^(.+?):\\s*(${NUMBER_PATTERN})\\s*(?:Folgen?|Parts?)\\s*geschaut$`, 'i');
@@ -57,6 +61,7 @@ function parseFlexibleNumber(value: string): number {
  */
 export function parseLine(line: string): ParsedLine | null {
   const trimmed = line.trim();
+  // Empty lines, "--" comment lines and drawing entries carry no consumption data
   if (!trimmed || trimmed.startsWith('--') || isDrawingEntry(trimmed)) return null;
 
   // Critical Role must be checked before the generic series/movie patterns, since its fallback
@@ -88,6 +93,7 @@ export function parseLine(line: string): ParsedLine | null {
     return {
       category: 'game',
       name: gameMatch[1].trim(),
+      // Play time is stored in minutes
       minutes: Number(gameMatch[2]) * 60 + Number(gameMatch[3]),
     };
   }
@@ -108,15 +114,17 @@ export function toDailyEntry(parsed: ParsedLine, date: string | null, raw: strin
     case 'game':
       return { name: parsed.name, entry: { date, amount: parsed.minutes, unit: 'minutes', raw } };
     case 'movie':
+      // A movie line counts as one viewing
       return { name: parsed.name, entry: { date, amount: 1, unit: 'watch', raw } };
     case 'book':
+      // Chapters take precedence if a line ever names both units
       if (parsed.chapters !== undefined) {
         return { name: parsed.name, entry: { date, amount: parsed.chapters, unit: 'chapters', raw } };
       }
       return { name: parsed.name, entry: { date, amount: parsed.pages ?? 0, unit: 'pages', raw } };
     case 'criticalRole':
       return {
-        name: 'Critical Role',
+        name: CRITICAL_ROLE_NAME,
         entry: {
           date,
           // One episode can span several entries; count it only once, on the entry that names it.

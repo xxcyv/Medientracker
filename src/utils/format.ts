@@ -1,4 +1,7 @@
-import type { Category, DailyEntry, Medium, MediumStats } from '../sheets/types';
+// Display formatting: category labels and German texts for amounts, statistics and percentages.
+
+import { CRITICAL_ROLE_NAME, type Category, type DailyEntry, type Medium, type MediumStats } from '../sheets/types';
+import { yearOfIsoDate } from '../sheets/dateUtils';
 
 // All supported categories, in the fixed order used for tabs, filters and legends throughout the UI.
 export const ALL_CATEGORIES: Category[] = ['game', 'series', 'book', 'movie'];
@@ -25,6 +28,7 @@ export function formatPercentage(value: number): string {
 function formatHoursMinutes(totalMinutes: number): string {
   const hours = Math.floor(totalMinutes / 60);
   const minutes = Math.round(totalMinutes % 60);
+  // Minutes are zero-padded to two digits
   return `${hours}:${minutes.toString().padStart(2, '0')}`;
 }
 
@@ -38,15 +42,25 @@ function pluralize(count: number, singular: string, plural: string): string {
   return count === 1 ? singular : plural;
 }
 
+// "Folge"/"Folgen" for the given count.
+function episodeWord(count: number): string {
+  return pluralize(count, 'Folge', 'Folgen');
+}
+
+// The unit word for a book's tracked unit; chapters are always shown as "Kapitel" (same singular and plural).
+function bookUnitWord(count: number, unit: string | undefined): string {
+  return unit === 'pages' ? pluralize(count, 'Seite', 'Seiten') : 'Kapitel';
+}
+
 /** Renders the headline statistic for a medium, using the unit that matches its category. */
 export function formatMainStat(medium: Medium, stats: MediumStats): string {
   switch (medium.category) {
     case 'game':
       return formatMinutes(stats.mainValue);
     case 'series':
-      return `${stats.mainValue} ${pluralize(stats.mainValue, 'Folge', 'Folgen')}`;
+      return `${stats.mainValue} ${episodeWord(stats.mainValue)}`;
     case 'book':
-      return `${stats.mainValue} ${medium.bookUnit === 'pages' ? pluralize(stats.mainValue, 'Seite', 'Seiten') : 'Kapitel'}`;
+      return `${stats.mainValue} ${bookUnitWord(stats.mainValue, medium.bookUnit)}`;
     case 'movie':
       return `${stats.mainValue}× gesehen`;
   }
@@ -58,9 +72,9 @@ export function formatExportStat(medium: Medium, stats: MediumStats): string {
     case 'game':
       return formatMinutes(stats.mainValue);
     case 'series':
-      return `${stats.mainValue} ${pluralize(stats.mainValue, 'Folge', 'Folgen')} geschaut`;
+      return `${stats.mainValue} ${episodeWord(stats.mainValue)} geschaut`;
     case 'book':
-      return `${stats.mainValue} ${medium.bookUnit === 'pages' ? pluralize(stats.mainValue, 'Seite', 'Seiten') : 'Kapitel'} gelesen`;
+      return `${stats.mainValue} ${bookUnitWord(stats.mainValue, medium.bookUnit)} gelesen`;
     case 'movie':
       return `${stats.mainValue} Mal geschaut`;
   }
@@ -73,12 +87,12 @@ export function formatDailyAmount(mediumName: string, category: Category, entry:
       return formatMinutes(entry.amount);
     case 'series':
       // Critical Role episodes span multiple days, so the amount itself carries no useful count.
-      if (mediumName === 'Critical Role') {
+      if (mediumName === CRITICAL_ROLE_NAME) {
         return entry.episodeNumber !== undefined ? `Episode ${entry.episodeNumber}` : 'Episode unbekannt';
       }
-      return `${entry.amount} ${pluralize(entry.amount, 'Folge', 'Folgen')}`;
+      return `${entry.amount} ${episodeWord(entry.amount)}`;
     case 'book':
-      return `${entry.amount} ${entry.unit === 'pages' ? pluralize(entry.amount, 'Seite', 'Seiten') : 'Kapitel'}`;
+      return `${entry.amount} ${bookUnitWord(entry.amount, entry.unit)}`;
     case 'movie':
       return 'Gesehen';
   }
@@ -88,7 +102,8 @@ export function formatDailyAmount(mediumName: string, category: Category, entry:
 export function getConsumedYears(medium: Medium): number[] {
   const years = new Set<number>();
   for (const entry of medium.entries) {
-    if (entry.date !== null) years.add(Number(entry.date.slice(0, 4)));
+    if (entry.date !== null) years.add(yearOfIsoDate(entry.date));
+    // Legacy entries have no date but list their years explicitly
     if (entry.legacy) for (const year of entry.legacy.years) years.add(year);
   }
   return [...years].sort((a, b) => a - b);
@@ -100,9 +115,10 @@ export function formatAverage(medium: Medium, average: number): string {
     case 'game':
       return formatMinutes(average);
     case 'series':
-      return `${formatDecimal(average, 2)} ${pluralize(Number(average.toFixed(2)), 'Folge', 'Folgen')}/Tag`;
+      // The plural form is chosen from the rounded value that is actually displayed
+      return `${formatDecimal(average, 2)} ${episodeWord(Number(average.toFixed(2)))}/Tag`;
     case 'book':
-      return `${formatDecimal(average, 2)} ${medium.bookUnit === 'pages' ? pluralize(Number(average.toFixed(2)), 'Seite', 'Seiten') : 'Kapitel'}/Tag`;
+      return `${formatDecimal(average, 2)} ${bookUnitWord(Number(average.toFixed(2)), medium.bookUnit)}/Tag`;
     case 'movie':
       return '';
   }

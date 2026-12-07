@@ -404,6 +404,13 @@ button:disabled {
   border-top: 1px solid var(--border);
 }
 
+/* Placeholder look for the group dropdown while no group has been picked yet. */
+.grouping-select-placeholder,
+.grouping-bar-existing select option[value=''] {
+  color: var(--text-muted);
+  font-style: italic;
+}
+
 /* Calendar */
 .calendar-controls {
   display: flex;

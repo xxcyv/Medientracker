@@ -1,3 +1,6 @@
+// One row of the media list: always shows name and headline statistic, and expands to show
+// further statistics, group members and group actions.
+
 import { useMemo, useState, type CSSProperties, type ReactNode } from 'react';
 import { computeStats } from '../../sheets/aggregate';
 import type { Medium, MediumStats } from '../../sheets/types';
@@ -16,6 +19,7 @@ interface MediaListItemProps {
 
 /** Renders the "Tage" / "Durchschnitt pro Tag" / "Jahre" definition list shared by totals and per-member stats. */
 function StatsDetailList({ medium, stats, years }: { medium: Medium; stats: MediumStats; years: number[] }): ReactNode {
+  // Movies only have the viewing count, so there is nothing to detail without years
   if (medium.category === 'movie' && years.length === 0) return null;
   return (
     <dl>
@@ -40,6 +44,7 @@ function StatsDetailList({ medium, stats, years }: { medium: Medium; stats: Medi
 /** One row in the media list: headline stat always visible, secondary stats and note collapsible. */
 export function MediaListItem({ medium, selectable, selected, onToggleSelect, onUngroup }: MediaListItemProps) {
   const [expanded, setExpanded] = useState(false);
+  // Memoized since computing them walks all entries of the medium
   const stats = useMemo(() => computeStats(medium), [medium]);
   const consumedYears = useMemo(() => getConsumedYears(medium), [medium]);
 
@@ -67,6 +72,7 @@ export function MediaListItem({ medium, selectable, selected, onToggleSelect, on
           tabIndex={0}
           onClick={handleToggleClick}
           onKeyDown={(event) => {
+            // Keyboard activation, since the toggle is a div acting as a button
             if (event.key === 'Enter' || event.key === ' ') {
               event.preventDefault();
               setExpanded((value) => !value);
@@ -82,6 +88,7 @@ export function MediaListItem({ medium, selectable, selected, onToggleSelect, on
         <div className="media-list-item-details">
           <StatsDetailList medium={medium} stats={stats} years={consumedYears} />
           {medium.groupMemberDetails && (
+            // Group items additionally list the statistics of each member
             <div className="media-group-member-stats">
               <p className="media-group-member-stats-title">Einzelstatistiken:</p>
               <ul>

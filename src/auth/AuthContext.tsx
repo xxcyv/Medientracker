@@ -1,24 +1,13 @@
-import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+// Google sign-in for the app: loads Google Identity Services, obtains an OAuth access token for the
+// Sheets API and exposes the signed-in user and token through React context. After a page reload
+// it tries to restore the session silently, without showing any UI.
+
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { googleClientId } from '../config/env';
+import { AuthContext, type User } from './useAuth';
 
 // Scope needed to read the tracking spreadsheet via the Google Sheets REST API.
 const SHEETS_READONLY_SCOPE = 'https://www.googleapis.com/auth/spreadsheets.readonly';
-
-interface User {
-  displayName: string;
-  email: string;
-}
-
-interface AuthState {
-  user: User | null;
-  accessToken: string | null;
-  loading: boolean;
-  error: string | null;
-  signIn: () => void;
-  signOut: () => Promise<void>;
-}
-
-const AuthContext = createContext<AuthState | undefined>(undefined);
 
 // If the silent reload check doesn't call back at all (e.g. the browser closes Google's hidden
 // popup without a response), fall back to the login screen instead of loading forever.
@@ -30,6 +19,7 @@ const SESSION_HINT_KEY = 'google-session-hint';
 
 const GSI_SCRIPT_SRC = 'https://accounts.google.com/gsi/client';
 
+// Returns whether this browser has signed in before; false if storage is unavailable.
 function hasSessionHint(): boolean {
   try {
     return localStorage.getItem(SESSION_HINT_KEY) === 'true';
@@ -38,6 +28,7 @@ function hasSessionHint(): boolean {
   }
 }
 
+// Stores or removes the "signed in before" flag, silently ignoring storage errors.
 function setSessionHint(active: boolean): void {
   try {
     if (active) localStorage.setItem(SESSION_HINT_KEY, 'true');
@@ -80,6 +71,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const silentSignInTimeout = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   useEffect(() => {
+    // Runs once on mount: prepares the Google token client and, if possible, restores the last session.
     const trySilentSignIn = hasSessionHint();
     // Nothing to restore: show the login screen immediately while the Google script keeps loading.
     if (!trySilentSignIn) setLoading(false);
@@ -111,14 +103,20 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         setLoading(false);
       });
 
-    // Called when the popup can't open or is closed without a token response, so we needn't wait for the timeout.
-    function handleTokenError(error: { type: string }) {
+    // Ends the pending token request: stops the fallback timer and reports whether it was the silent reload check.
+    function settlePendingRequest(): boolean {
       if (silentSignInTimeout.current) {
         clearTimeout(silentSignInTimeout.current);
         silentSignInTimeout.current = null;
       }
       const wasSilentAttempt = isSilentAttempt.current;
       isSilentAttempt.current = false;
+      return wasSilentAttempt;
+    }
+
+    // Called when the popup can't open or is closed without a token response, so we needn't wait for the timeout.
+    function handleTokenError(error: { type: string }) {
+      const wasSilentAttempt = settlePendingRequest();
       // Google's check runs in a popup; if the browser blocked it, tell the user why they were logged out.
       // The session hint is kept so the automatic login works again once popups are allowed.
       if (wasSilentAttempt && error.type === 'popup_failed_to_open') {
@@ -130,13 +128,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       setLoading(false);
     }
 
+    // Handles a token response: stores the token and loads the user's profile, or reports the failure.
     async function handleTokenResponse(response: google.accounts.oauth2.TokenResponse) {
-      if (silentSignInTimeout.current) {
-        clearTimeout(silentSignInTimeout.current);
-        silentSignInTimeout.current = null;
-      }
-      const wasSilentAttempt = isSilentAttempt.current;
-      isSilentAttempt.current = false;
+      const wasSilentAttempt = settlePendingRequest();
 
       if (response.error || !response.access_token) {
         // A failed silent attempt just means the user needs to sign in manually; don't show it as an error.
@@ -147,6 +141,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       }
 
       try {
+        // The token is only useful together with the account's display name and email
         const profileResponse = await fetch('https://www.googleapis.com/oauth2/v3/userinfo', {
           headers: { Authorization: `Bearer ${response.access_token}` },
         });
@@ -162,6 +157,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       }
     }
 
+    // Cleanup on unmount: stop the fallback timer and drop the token client
     return () => {
       if (silentSignInTimeout.current) clearTimeout(silentSignInTimeout.current);
       setTokenClient(null);
@@ -197,10 +193,4 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   );
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
-}
-
-export function useAuth(): AuthState {
-  const context = useContext(AuthContext);
-  if (!context) throw new Error('useAuth must be used within an AuthProvider');
-  return context;
 }

@@ -1,24 +1,14 @@
-import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
-import { useAuth } from '../auth/AuthContext';
+// Provides the data of the whole app: fetches the spreadsheet after sign-in, parses it into media
+// and merges in the user-defined groups (persisted in local storage).
+
+import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react';
+import { useAuth } from '../auth/useAuth';
 import { fetchAllYearSheets, SheetsAuthError } from '../sheets/sheetsApi';
 import { parseLegacySheet, parseYearSheet } from '../sheets/parseSheet';
 import { applyMediaGroups, buildMedia } from '../sheets/aggregate';
 import type { Category, MediaGroup, Medium } from '../sheets/types';
 import { createGroupId, loadMediaGroups, saveMediaGroups } from './mediaGroups';
-
-interface DataState {
-  /** Media with user-defined groups merged in; use this for the list view and statistics. */
-  media: Medium[];
-  groups: MediaGroup[];
-  loading: boolean;
-  error: string | null;
-  reload: () => void;
-  createGroup: (category: Category, memberNames: string[], label: string) => void;
-  addToGroup: (id: string, memberNames: string[]) => void;
-  deleteGroup: (id: string) => void;
-}
-
-const DataContext = createContext<DataState | undefined>(undefined);
+import { DataContext } from './useData';
 
 /** Fetches the spreadsheet, parses it into media once the user is signed in, and caches the result. */
 export function DataProvider({ children }: { children: ReactNode }) {
@@ -52,40 +42,45 @@ export function DataProvider({ children }: { children: ReactNode }) {
   }, [accessToken]);
 
   useEffect(() => {
+    // Triggers the initial load and every reload() call
     load();
   }, [load, reloadCounter]);
 
-  // Adds a new user-defined group and persists the updated list to local storage.
-  const createGroup = useCallback((category: Category, memberNames: string[], label: string) => {
+  // Applies a change to the groups and persists the updated list to local storage.
+  const updateGroups = useCallback((update: (current: MediaGroup[]) => MediaGroup[]) => {
     setGroups((current) => {
-      const next = [...current, { id: createGroupId(), category, label, memberNames }];
+      const next = update(current);
       saveMediaGroups(next);
       return next;
     });
   }, []);
 
-  // Adds media to an existing group by id and persists the updated list to local storage.
-  const addToGroup = useCallback((id: string, memberNames: string[]) => {
-    setGroups((current) => {
-      const next = current.map((group) =>
-        group.id === id
-          ? { ...group, memberNames: [...new Set([...group.memberNames, ...memberNames])] }
-          : group,
-      );
-      saveMediaGroups(next);
-      return next;
-    });
-  }, []);
+  // Adds a new user-defined group with the given members and label.
+  const createGroup = useCallback(
+    (category: Category, memberNames: string[], label: string) =>
+      updateGroups((current) => [...current, { id: createGroupId(), category, label, memberNames }]),
+    [updateGroups],
+  );
 
-  // Removes a group by id and persists the updated list to local storage.
-  const deleteGroup = useCallback((id: string) => {
-    setGroups((current) => {
-      const next = current.filter((group) => group.id !== id);
-      saveMediaGroups(next);
-      return next;
-    });
-  }, []);
+  // Adds media to an existing group by id.
+  const addToGroup = useCallback(
+    (id: string, memberNames: string[]) =>
+      updateGroups((current) =>
+        current.map((group) =>
+          // The Set removes names that are already members
+          group.id === id ? { ...group, memberNames: [...new Set([...group.memberNames, ...memberNames])] } : group,
+        ),
+      ),
+    [updateGroups],
+  );
 
+  // Removes a group by id; its members show up as individual media again.
+  const deleteGroup = useCallback(
+    (id: string) => updateGroups((current) => current.filter((group) => group.id !== id)),
+    [updateGroups],
+  );
+
+  // Recomputed whenever the sheet data or the groups change
   const media = useMemo(() => applyMediaGroups(rawMedia, groups), [rawMedia, groups]);
 
   // Wrapped so the reload identity is stable and the memoized provider value below only changes when needed.
@@ -98,10 +93,4 @@ export function DataProvider({ children }: { children: ReactNode }) {
   );
 
   return <DataContext.Provider value={value}>{children}</DataContext.Provider>;
-}
-
-export function useData(): DataState {
-  const context = useContext(DataContext);
-  if (!context) throw new Error('useData must be used within a DataProvider');
-  return context;
 }

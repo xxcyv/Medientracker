@@ -1,4 +1,7 @@
-import type { DailyEntry, MediaGroup, Medium, MediumStats } from './types';
+// Aggregation of parsed sheet entries: groups them into media, merges user-defined groups and
+// computes the per-medium statistics shown in the list, charts and export.
+
+import { CRITICAL_ROLE_NAME, type DailyEntry, type MediaGroup, type Medium, type MediumStats } from './types';
 import type { RawExtraction } from './parseSheet';
 
 /** Groups raw per-line extractions from all sheets into one Medium per unique name. */
@@ -19,11 +22,12 @@ export function buildMedia(extractions: RawExtraction[]): Medium[] {
     medium.entries.push(entry);
   }
 
+  // Post-processing that needs all entries of a medium
   for (const medium of byName.values()) {
     if (medium.category === 'book') {
       medium.bookUnit = determineBookUnit(medium.entries);
     }
-    if (medium.category === 'series' && medium.name === 'Critical Role') {
+    if (medium.category === 'series' && medium.name === CRITICAL_ROLE_NAME) {
       medium.entries.push(UNTRACKED_CRITICAL_ROLE_ENTRY);
     }
   }
@@ -56,6 +60,7 @@ export function applyMediaGroups(media: Medium[], groups: MediaGroup[]): Medium[
   const result: Medium[] = [];
 
   for (const group of groups) {
+    // Members are sorted by name so the group's member lists have a stable order
     const members = media
       .filter((medium) => medium.category === group.category && group.memberNames.includes(medium.name))
       .sort((a, b) => a.name.localeCompare(b.name));
@@ -76,6 +81,7 @@ export function applyMediaGroups(media: Medium[], groups: MediaGroup[]): Medium[
     result.push(combined);
   }
 
+  // Media that belong to no group are kept as they are
   for (const medium of media) {
     if (!groupedNames.has(medium.name)) result.push(medium);
   }
@@ -85,14 +91,16 @@ export function applyMediaGroups(media: Medium[], groups: MediaGroup[]): Medium[
 
 /** Computes the headline and expandable secondary statistics for a medium. */
 export function computeStats(medium: Medium): MediumStats {
+  // A movie's value is simply how often it was watched
   if (medium.category === 'movie') {
     return { mainValue: medium.entries.length };
   }
 
-  if (medium.category === 'series' && medium.name === 'Critical Role') {
+  if (medium.category === 'series' && medium.name === CRITICAL_ROLE_NAME) {
     return computeCriticalRoleStats(medium.entries);
   }
 
+  // Books only count entries in their main unit, since chapters and pages can't be added up
   const relevantEntries =
     medium.category === 'book' ? medium.entries.filter((entry) => entry.unit === medium.bookUnit) : medium.entries;
 
@@ -103,6 +111,7 @@ export function computeStats(medium: Medium): MediumStats {
   const daysConsumed =
     new Set(datedEntries.map((entry) => entry.date)).size +
     legacyEntries.reduce((sum, entry) => sum + (entry.legacy?.days ?? 0), 0);
+  // Legacy entries are included here since they carry their own day count
   const datedSum =
     datedEntries.reduce((sum, entry) => sum + entry.amount, 0) +
     legacyEntries.reduce((sum, entry) => sum + entry.amount, 0);

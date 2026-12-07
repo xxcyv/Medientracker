@@ -1,4 +1,6 @@
-/** Kurze Einführung in die App, die neuen Nutzern beim ersten Anmelden angezeigt wird. */
+// Info page: short introduction to the app, shown automatically on the first login.
+
+/** Static page that briefly explains each section of the app to new users. */
 export function InfoPage() {
   return (
     <div className="info-page">

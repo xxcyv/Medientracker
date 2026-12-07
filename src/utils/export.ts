@@ -1,5 +1,9 @@
+// Building and downloading of the text export: one "<Name>: <statistic>" line per medium of a
+// category, restricted to a time range.
+
 import type { Category, DailyEntry, Medium } from '../sheets/types';
 import { computeStats } from '../sheets/aggregate';
+import { yearOfIsoDate } from '../sheets/dateUtils';
 import { CATEGORY_LABELS, formatExportStat } from './format';
 
 /** The time scope for an export: every year, a single year, or a custom (ISO date, inclusive) range. */
@@ -10,7 +14,8 @@ function entryMatchesRange(entry: DailyEntry, range: ExportRange): boolean {
   if (entry.legacy) return false;
   if (range === 'all') return true;
   if (entry.date === null) return false;
-  if (typeof range === 'number') return Number(entry.date.slice(0, 4)) === range;
+  if (typeof range === 'number') return yearOfIsoDate(entry.date) === range;
+  // Dates are ISO strings, so they can be compared as plain text
   return entry.date >= range.start && entry.date <= range.end;
 }
 
@@ -26,6 +31,7 @@ export function buildExportLines(media: Medium[], category: Category, range: Exp
     .filter((medium) => medium.category === category)
     .map((medium) => filterMediumToRange(medium, range))
     .map((medium) => ({ medium, stats: computeStats(medium) }))
+    // Media without consumption in the range are left out of the export
     .filter(({ stats }) => stats.mainValue > 0)
     .sort((a, b) => b.stats.mainValue - a.stats.mainValue)
     .map(({ medium, stats }) => `${medium.name}: ${formatExportStat(medium, stats)}`);
@@ -44,6 +50,7 @@ export function downloadTextFile(filename: string, content: string): void {
   const link = document.createElement('a');
   link.href = url;
   link.download = filename;
+  // The link has to be in the document for the click to work in all browsers
   document.body.appendChild(link);
   link.click();
   document.body.removeChild(link);

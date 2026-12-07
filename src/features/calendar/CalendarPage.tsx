@@ -1,3 +1,6 @@
+// Calendar page: shows what was consumed on which day, in a day, week or month view, with a
+// date picker popup for jumping to any date.
+
 import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   addDays,
@@ -13,13 +16,16 @@ import {
   startOfWeek,
 } from 'date-fns';
 import { de } from 'date-fns/locale';
-import { useData } from '../../data/DataContext';
-import { buildEntriesByDate } from '../../sheets/calendarUtils';
+import { useData } from '../../data/useData';
+import { buildEntriesByDate, type EntriesByDate } from '../../sheets/calendarUtils';
+import { yearOfIsoDate } from '../../sheets/dateUtils';
 import { DayEntriesList } from './DayEntriesList';
 import { CATEGORY_COLORS } from '../../utils/categoryColors';
 import { asyncStateView } from '../../components/AsyncState';
 
 type ViewMode = 'day' | 'week' | 'month';
+
+const VIEW_MODE_LABELS: Record<ViewMode, string> = { day: 'Tag', week: 'Woche', month: 'Monat' };
 
 /** Calendar view of daily media consumption, switchable between day, week and month granularity. */
 export function CalendarPage() {
@@ -29,8 +35,10 @@ export function CalendarPage() {
   const [pickerOpen, setPickerOpen] = useState(false);
 
   const entriesByDate = useMemo(() => buildEntriesByDate(media), [media]);
+  // Only the dates are needed by the date picker, to offer the years that contain data
   const entryDateKeys = useMemo(() => Array.from(entriesByDate.keys()), [entriesByDate]);
 
+  // Hooks above must run on every render, so this early return comes after them
   const asyncState = asyncStateView(loading, error);
   if (asyncState) return asyncState;
 
@@ -47,9 +55,9 @@ export function CalendarPage() {
     <div className="calendar-page">
       <div className="calendar-controls">
         <div className="view-mode-switch">
-          {(['day', 'week', 'month'] as ViewMode[]).map((mode) => (
+          {(Object.keys(VIEW_MODE_LABELS) as ViewMode[]).map((mode) => (
             <button key={mode} type="button" className={viewMode === mode ? 'active' : ''} onClick={() => setViewMode(mode)}>
-              {mode === 'day' ? 'Tag' : mode === 'week' ? 'Woche' : 'Monat'}
+              {VIEW_MODE_LABELS[mode]}
             </button>
           ))}
         </div>
@@ -115,7 +123,8 @@ function getYearOptions(entryDateKeys: Iterable<string>, displayedYear: number):
   let first = displayedYear;
   let last = displayedYear;
   for (const key of entryDateKeys) {
-    const year = Number(key.slice(0, 4));
+    // Malformed keys are ignored
+    const year = yearOfIsoDate(key);
     if (!Number.isFinite(year)) continue;
     first = Math.min(first, year);
     last = Math.max(last, year);
@@ -148,6 +157,7 @@ function DatePickerPopup({
   onClose: () => void;
 }) {
   const [viewDate, setViewDate] = useState(date);
+  // Used to tell clicks inside the popup from clicks outside of it
   const popupRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
@@ -155,11 +165,13 @@ function DatePickerPopup({
     function handlePointerDown(event: MouseEvent) {
       if (popupRef.current && !popupRef.current.contains(event.target as Node)) onClose();
     }
+    // Closes the popup when Escape is pressed.
     function handleKeyDown(event: KeyboardEvent) {
       if (event.key === 'Escape') onClose();
     }
     document.addEventListener('mousedown', handlePointerDown);
     document.addEventListener('keydown', handleKeyDown);
+    // Listeners are removed again when the popup closes or onClose changes
     return () => {
       document.removeEventListener('mousedown', handlePointerDown);
       document.removeEventListener('keydown', handleKeyDown);
@@ -167,6 +179,7 @@ function DatePickerPopup({
   }, [onClose]);
 
   const days = getMonthGridDays(viewDate);
+  const today = new Date();
 
   return (
     <div className="date-picker-popup" role="dialog" aria-label="Datum auswählen" ref={popupRef}>
@@ -203,6 +216,7 @@ function DatePickerPopup({
         </button>
       </div>
       <div className="date-picker-weekdays">
+        {/* Weeks start on Monday, matching getMonthGridDays */}
         {['Mo', 'Di', 'Mi', 'Do', 'Fr', 'Sa', 'So'].map((label) => (
           <span key={label}>{label}</span>
         ))}
@@ -212,7 +226,7 @@ function DatePickerPopup({
           <button
             key={toKey(day)}
             type="button"
-            className={`date-picker-day ${isSameMonth(day, viewDate) ? '' : 'outside-month'} ${isSameDay(day, date) ? 'selected' : ''} ${isSameDay(day, new Date()) ? 'today' : ''}`}
+            className={`date-picker-day ${isSameMonth(day, viewDate) ? '' : 'outside-month'} ${isSameDay(day, date) ? 'selected' : ''} ${isSameDay(day, today) ? 'today' : ''}`}
             onClick={() => {
               onSelect(day);
               onClose();
@@ -227,7 +241,7 @@ function DatePickerPopup({
 }
 
 // Shows the entries for a single day.
-function DayView({ date, entriesByDate }: { date: Date; entriesByDate: ReturnType<typeof buildEntriesByDate> }) {
+function DayView({ date, entriesByDate }: { date: Date; entriesByDate: EntriesByDate }) {
   return (
     <div className="day-view">
       <h2>{format(date, 'EEEE, d. MMMM yyyy', { locale: de })}</h2>
@@ -237,7 +251,7 @@ function DayView({ date, entriesByDate }: { date: Date; entriesByDate: ReturnTyp
 }
 
 // Shows one column per day for the week containing `date`.
-function WeekView({ date, entriesByDate }: { date: Date; entriesByDate: ReturnType<typeof buildEntriesByDate> }) {
+function WeekView({ date, entriesByDate }: { date: Date; entriesByDate: EntriesByDate }) {
   const weekStart = startOfWeek(date, { weekStartsOn: 1 });
   const weekEnd = endOfWeek(date, { weekStartsOn: 1 });
   const days = eachDayOfInterval({ start: weekStart, end: weekEnd });
@@ -261,10 +275,11 @@ function MonthView({
   onSelectDay,
 }: {
   date: Date;
-  entriesByDate: ReturnType<typeof buildEntriesByDate>;
+  entriesByDate: EntriesByDate;
   onSelectDay: (day: Date) => void;
 }) {
   const days = getMonthGridDays(date);
+  const today = new Date();
 
   return (
     <div className="month-view">
@@ -278,7 +293,7 @@ function MonthView({
             <button
               key={toKey(day)}
               type="button"
-              className={`month-day ${isSameMonth(day, date) ? '' : 'outside-month'} ${isSameDay(day, new Date()) ? 'today' : ''} ${isSameDay(day, date) ? 'selected' : ''}`}
+              className={`month-day ${isSameMonth(day, date) ? '' : 'outside-month'}               ${isSameDay(day, today) ? 'today' : ''} ${isSameDay(day, date) ? 'selected' : ''}`}
               onClick={() => onSelectDay(day)}
             >
               <span className="month-day-number">{format(day, 'd')}</span>

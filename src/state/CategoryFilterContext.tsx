@@ -1,16 +1,9 @@
-import { createContext, useContext, useMemo, useState, type ReactNode } from 'react';
+// Provides the selected category of the list, overview and yearly views. Lives above the pages so
+// the selections survive switching between them.
+
+import { useMemo, useState, type ReactNode } from 'react';
 import type { Category } from '../sheets/types';
-
-interface CategoryFilterState {
-  listCategory: Category | 'all';
-  setListCategory: (category: Category | 'all') => void;
-  overviewCategory: Category | 'all';
-  setOverviewCategory: (category: Category | 'all') => void;
-  yearlyCategory: Category | 'all';
-  setYearlyCategory: (category: Category | 'all') => void;
-}
-
-const CategoryFilterContext = createContext<CategoryFilterState | undefined>(undefined);
+import { CategoryFilterContext } from './useCategoryFilter';
 
 /** Keeps category filters alive across view switches by lifting them out of the per-page component state. */
 export function CategoryFilterProvider({ children }: { children: ReactNode }) {
@@ -25,10 +18,4 @@ export function CategoryFilterProvider({ children }: { children: ReactNode }) {
   );
 
   return <CategoryFilterContext.Provider value={value}>{children}</CategoryFilterContext.Provider>;
-}
-
-export function useCategoryFilter(): CategoryFilterState {
-  const context = useContext(CategoryFilterContext);
-  if (!context) throw new Error('useCategoryFilter must be used within a CategoryFilterProvider');
-  return context;
 }
