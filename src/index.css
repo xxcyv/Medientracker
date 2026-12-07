@@ -411,6 +411,12 @@ button:disabled {
   font-style: italic;
 }
 
+/* Options inherit the select's styling in the dropdown list, so reset them */
+.grouping-bar-existing select option:not([value='']) {
+  color: var(--text);
+  font-style: normal;
+}
+
 /* Calendar */
 .calendar-controls {
   display: flex;
