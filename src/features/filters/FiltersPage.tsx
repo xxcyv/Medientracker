@@ -95,6 +95,27 @@ type ChartSection = {
 const OTHERS_LABEL = 'Andere';
 const OTHERS_COLOR = '#9aa0a6';
 
+const DAYS_VIEW_TOOLTIPS: Record<Category, string> = {
+  game: 'Zeige die Anzahl Tage, an denen die Videospiele gespielt wurden',
+  series: 'Zeige die Anzahl Tage, an denen die Serien geschaut wurden',
+  book: 'Zeige die Anzahl Tage, an denen die Bücher gelesen wurden',
+  movie: 'Zeige die Anzahl Tage, an denen die Filme geschaut wurden',
+};
+
+const MEDIA_VIEW_LABELS: Record<Category, string> = {
+  game: 'Spielzeit',
+  series: 'Geschaute Folgen',
+  book: 'Gelesene Kapitel/Seiten',
+  movie: 'Gesehene Male',
+};
+
+const MEDIA_VIEW_TOOLTIPS: Record<Category, string> = {
+  game: 'Zeige Spielzeit pro Videospiel an',
+  series: 'Zeige geschaute Folgen pro Serie an',
+  book: 'Zeige gelesene Kapitel oder Seiten pro Buch an',
+  movie: 'Zeige gesehene Male pro Film an',
+};
+
 /** One yearly bar chart's worth of data; `title` is set when a category was split into sub-charts (e.g. book units). */
 type YearlySection = {
   key: string;
@@ -517,21 +538,21 @@ export function FiltersPage() {
                 />
               </label>
             )}
-            {category !== 'all' && (
-              <button
-                type="button"
-                className={`filters-toggle${overviewDaysView ? ' active' : ''}`}
-                aria-pressed={overviewDaysView}
-                onClick={() => setDaysView((value) => !value)}
-              >
-                Anzahl Tage
-              </button>
-            )}
             {canIncludeOthers && (
               <label className="filters-checkbox">
                 <input type="checkbox" checked={includeOthers} onChange={(event) => setIncludeOthers(event.target.checked)} />
                 „Andere“ anzeigen
               </label>
+            )}
+            {category !== 'all' && (
+              <button
+                type="button"
+                className="filters-toggle"
+                title={overviewDaysView ? MEDIA_VIEW_TOOLTIPS[category] : DAYS_VIEW_TOOLTIPS[category]}
+                onClick={() => setDaysView((value) => !value)}
+              >
+                {overviewDaysView ? MEDIA_VIEW_LABELS[category] : 'Anzahl Tage'}
+              </button>
             )}
           </div>
 

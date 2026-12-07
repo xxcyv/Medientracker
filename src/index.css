@@ -685,6 +685,7 @@ button:disabled {
 
 .filters-controls .filters-toggle {
   align-self: flex-end;
+  margin-left: auto;
 }
 
 .filters-summary {
